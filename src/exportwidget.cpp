@@ -438,7 +438,7 @@ void ExportWidget::statementChanged() {
 void ExportWidget::showEvent(QShowEvent *event) {
 	QWidget::showEvent(event);
 
-	if (needsRefresh)
+	if (needsRefresh || builder->fileState() != cachedFileState)
 		scheduleRefresh();
 }
 
@@ -634,6 +634,7 @@ void ExportWidget::refresh() {
 
 	builder->setOutputFile(builder->defaultOutputFile());
 	outputLabel->setText(QDir::toNativeSeparators(builder->defaultOutputFile()));
+	cachedFileState = builder->fileState();
 
 	const PackageBuilder::Plan plan = builder->collectItems();
 

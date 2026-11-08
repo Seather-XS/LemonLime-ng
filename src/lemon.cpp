@@ -70,6 +70,7 @@ LemonLime::LemonLime(QWidget *parent) : QMainWindow(parent), ui(new Ui::LemonLim
 	ui->testCaseEdit->setSettings(settings);
 	connect(this, &LemonLime::dataPathChanged, ui->taskEdit, &TaskEditWidget::dataPathChanged);
 	connect(this, &LemonLime::dataPathChanged, ui->testCaseEdit, &TestCaseEditWidget::dataPathChanged);
+	connect(this, &LemonLime::dataPathChanged, ui->exportWidget, &ExportWidget::scheduleRefresh);
 	connect(ui->summary, &SummaryTree::currentItemChanged, this, &LemonLime::summarySelectionChanged);
 	connect(ui->summary, &SummaryTree::taskAboutToBeDeleted, this, &LemonLime::releaseDataWatcher);
 	connect(ui->summary, &SummaryTree::taskChanged, this, &LemonLime::resetDataWatcher);

@@ -8,6 +8,7 @@
 #include "judgingcontroller.h"
 #include "core/contestant.h"
 
+#include <QtAlgorithms>
 #include <QtMath>
 
 #define LEMON_MODULE_NAME "JudgingController"
@@ -15,6 +16,13 @@
 JudgingController::JudgingController(Settings *settings, QObject *parent) : QObject(parent) {
 	isJudging = false;
 	maxThreads = qMax(1, settings->getMaxJudgingThreads());
+}
+
+JudgingController::~JudgingController() {
+	// Pending tasks are dropped when judging is cancelled, they have to be released here
+	// or every cancelled contest leaks one judger per remaining task.
+	qDeleteAll(queuingTasks);
+	queuingTasks.clear();
 }
 
 void JudgingController::assign() {

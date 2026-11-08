@@ -707,6 +707,44 @@ void PackageBuilder::clearCache() {
 	planCache.clear();
 	duplicatesCache.clear();
 	taskFileCache.clear();
+	cachedFileState.clear();
+}
+
+auto PackageBuilder::fileState() const -> QString {
+	const QDir root(dayRoot());
+	const QString dataRoot = Settings::dataPath();
+	const auto stamp = [](const QString &path) {
+		const QFileInfo info(path);
+		return info.exists() ? QString::number(info.lastModified().toMSecsSinceEpoch())
+		                     : QStringLiteral("-");
+	};
+
+	QStringList parts{stamp(root.absoluteFilePath(Settings::statementPath()))};
+
+	if (contest) {
+		for (const Task *task : contest->getTaskList()) {
+			if (! task)
+				continue;
+
+			const QString taskRoot = root.absoluteFilePath(dataRoot + task->getDirectoryName() + QChar('/'));
+			parts << task->getDirectoryName() << stamp(taskRoot + QStringLiteral("data"))
+			      << stamp(taskRoot + QStringLiteral("down")) << stamp(taskRoot + QStringLiteral("graders"));
+		}
+	}
+
+	return parts.join(QChar('|'));
+}
+
+void PackageBuilder::syncCachedState() {
+	const QString current = fileState();
+
+	if (current == cachedFileState)
+		return;
+
+	cachedFileState = current;
+	planCache.clear();
+	duplicatesCache.clear();
+	taskFileCache.clear();
 }
 
 auto PackageBuilder::inputKey() const -> QString {
@@ -1062,6 +1100,8 @@ auto PackageBuilder::collectTestDataFiles(const Task *task, bool quiet) -> QList
 }
 
 auto PackageBuilder::hasDuplicateTaskFiles() -> bool {
+	syncCachedState();
+
 	const QString key = inputKey();
 
 	if (duplicatesCache.contains(key))
@@ -1293,6 +1333,7 @@ auto PackageBuilder::collectAnswersPackage(Plan &plan) -> bool {
 
 auto PackageBuilder::collectItems() -> Plan {
 	error.clear();
+	syncCachedState();
 
 	const QString key = inputKey();
 

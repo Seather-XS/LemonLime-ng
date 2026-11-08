@@ -76,6 +76,7 @@ class PackageBuilder : public QObject {
 
 	QString dayName() const;
 	QString dayRoot() const;
+	QString fileState() const;
 
 	QString defaultOutputFile() const;
 
@@ -98,6 +99,7 @@ class PackageBuilder : public QObject {
 	QList<QPair<QString, QString>> collectTestDataFiles(const class Task *task, bool quiet);
 	QList<QPair<QString, QString>> graderFilesForTask(const class Task *task, bool quiet);
 	static QString taskConfigKey(const class Task *task);
+	void syncCachedState();
 
 	Kind packageKind{ContestantPackage};
 	QString dayFile;
@@ -114,6 +116,7 @@ class PackageBuilder : public QObject {
 	QString pass;
 	QString error;
 
+	QString cachedFileState;
 	QHash<QString, Plan> planCache;
 	QHash<QString, bool> duplicatesCache;
 	QHash<QString, QList<QPair<QString, QString>>> taskFileCache;

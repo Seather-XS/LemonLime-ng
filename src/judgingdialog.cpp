@@ -14,14 +14,26 @@
 #include "core/contestant.h"
 #include "core/subtaskdependencelib.h"
 #include "core/task.h"
+#include <QCoreApplication>
+#include <QEventLoop>
 #include <QMessageBox>
 #include <QPalette>
 #include <QProcess>
 #include <QScrollBar>
 #include <QTextBrowser>
 #include <QTextDocument>
+#include <QTextDocumentFragment>
+#include <QTimer>
 
 namespace {
+	// Log lines are buffered and written in batches: judging can produce thousands of
+	// lines per second when many contestants are judged in parallel, and inserting them
+	// one by one keeps the GUI thread busy for a very long time.
+	const int LOG_FLUSH_INTERVAL_MS = 40;
+	const int MAX_PENDING_LOG_CHUNKS = 512;
+	// Bound the document size so that the cost of re-laying out the log stays constant.
+	const int MAX_LOG_BLOCKS = 20000;
+
 	QTextCharFormat plainLogFormat(const QTextBrowser *viewer) {
 		QTextCharFormat format;
 		format.setFont(viewer->document()->defaultFont());
@@ -34,12 +46,106 @@ JudgingDialog::JudgingDialog(QWidget *parent) : QDialog(parent), ui(new Ui::Judg
 	ui->setupUi(this);
 	ui->progressBar->setValue(0);
 	cursor = new QTextCursor(ui->logViewer->document());
+	logFlushTimer = new QTimer(this);
+	logFlushTimer->setSingleShot(true);
+	logFlushTimer->setInterval(LOG_FLUSH_INTERVAL_MS);
+	connect(logFlushTimer, &QTimer::timeout, this, &JudgingDialog::flushLog);
 	connect(ui->cancelButton, &QPushButton::clicked, this, &JudgingDialog::stopJudgingSlot);
 }
 
 JudgingDialog::~JudgingDialog() {
 	delete ui;
 	delete cursor;
+}
+
+void JudgingDialog::prepareForJudging() {
+	// Preparing a contest (checking contestant rules, creating scratch directories, ...)
+	// runs on the GUI thread and can take a long time for large contests. Show and paint
+	// the window first, otherwise it stays blank until the preparation phase is over.
+	show();
+	QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+	repaint();
+}
+
+void JudgingDialog::appendBlock(const QTextBlockFormat &blockFormat) {
+	LogChunk chunk;
+	chunk.startsBlock = true;
+	chunk.blockFormat = blockFormat;
+	pendingLog.append(chunk);
+
+	if (pendingLog.size() >= MAX_PENDING_LOG_CHUNKS)
+		flushLog();
+	else if (! logFlushTimer->isActive())
+		logFlushTimer->start();
+}
+
+void JudgingDialog::appendText(const QString &text, const QTextCharFormat &textFormat) {
+	LogChunk chunk;
+	chunk.text = text;
+	chunk.textFormat = textFormat;
+	pendingLog.append(chunk);
+
+	if (pendingLog.size() >= MAX_PENDING_LOG_CHUNKS)
+		flushLog();
+	else if (! logFlushTimer->isActive())
+		logFlushTimer->start();
+}
+
+void JudgingDialog::flushLog() {
+	if (pendingLog.isEmpty())
+		return;
+
+	logFlushTimer->stop();
+
+	QScrollBar *bar = ui->logViewer->verticalScrollBar();
+	const bool scrollToBottom = bar->value() == bar->maximum();
+
+	// Building the batch in a detached document and moving it over in one piece is about
+	// six times faster than appending to the document of a displayed QTextEdit block by
+	// block, which is what makes the window freeze for big contests.
+	QTextDocument staging;
+	QTextCursor stagingCursor(&staging);
+	bool stagingEmpty = true;
+
+	for (const LogChunk &chunk : pendingLog) {
+		if (chunk.startsBlock) {
+			// Do not open a new block for the very first line, it would show up as a
+			// blank line at every batch boundary.
+			if (stagingEmpty) {
+				stagingCursor.setBlockFormat(chunk.blockFormat);
+				stagingEmpty = false;
+			} else {
+				stagingCursor.insertBlock(chunk.blockFormat);
+			}
+		}
+
+		if (! chunk.text.isEmpty())
+			stagingCursor.insertText(chunk.text, chunk.textFormat);
+	}
+
+	pendingLog.clear();
+
+	QTextDocument *document = ui->logViewer->document();
+	cursor->movePosition(QTextCursor::End);
+
+	// The fragment is merged into the block at the cursor, so open a fresh block first
+	// unless the log is still empty.
+	if (! document->isEmpty())
+		cursor->insertBlock();
+
+	cursor->insertFragment(QTextDocumentFragment(&staging));
+
+	if (document->blockCount() > MAX_LOG_BLOCKS) {
+		// Drop the oldest half in one go; letting the document grow without bound makes
+		// every further insertion slower.
+		QTextCursor trim(document);
+		trim.movePosition(QTextCursor::NextBlock, QTextCursor::KeepAnchor,
+		                  document->blockCount() - MAX_LOG_BLOCKS / 2);
+		trim.removeSelectedText();
+	}
+
+	if (scrollToBottom)
+		bar->setValue(bar->maximum());
 }
 
 void JudgingDialog::sendNotify(QString head, QString body) {
@@ -81,7 +187,9 @@ void JudgingDialog::judge(const QList<std::pair<QString, QVector<int>>> &lists, 
 
 	ui->progressBar->setMaximum(allTime);
 
+	prepareForJudging();
 	curContest->judge(lists, ignoreRules);
+	flushLog();
 
 	sendNotify(tr("Finished"), tr("Judge Finished - LemonLime"));
 }
@@ -89,7 +197,10 @@ void JudgingDialog::judge(const QList<std::pair<QString, QVector<int>>> &lists, 
 void JudgingDialog::judgeAll() {
 	stopJudging = false;
 	ui->progressBar->setMaximum(curContest->getTotalTimeLimit() * curContest->getContestantList().size());
+
+	prepareForJudging();
 	curContest->judgeAll();
+	flushLog();
 
 	sendNotify(tr("Judge All: Finished"), tr("Judge Finished - LemonLime"));
 	accept();
@@ -97,11 +208,9 @@ void JudgingDialog::judgeAll() {
 
 void JudgingDialog::singleCaseFinished(QString contestantName, int progress, int x, int y, int result,
                                        int scoreGot, int timeUsed, qint64 memoryUsed) {
-	bool isOnMaxValue =
-	    ui->logViewer->verticalScrollBar()->value() == ui->logViewer->verticalScrollBar()->maximum();
 	QTextBlockFormat blockFormat;
 	blockFormat.setLeftMargin(30);
-	cursor->insertBlock(blockFormat);
+	appendBlock(blockFormat);
 	QTextCharFormat preCharFormat;
 	QTextCharFormat charFormat;
 	QTextCharFormat addcharFormat;
@@ -230,45 +339,33 @@ void JudgingDialog::singleCaseFinished(QString contestantName, int progress, int
 			break;
 	}
 
-	cursor->insertText(tr("Contestant %3 Test case %1.%2: ").arg(x + 1).arg(y + 1).arg(contestantName),
-	                   preCharFormat);
-	cursor->insertText(text, charFormat);
+	appendText(tr("Contestant %3 Test case %1.%2: ").arg(x + 1).arg(y + 1).arg(contestantName),
+	           preCharFormat);
+	appendText(text, charFormat);
 
 	if (addtext.length() > 0)
-		cursor->insertText(addtext, addcharFormat);
+		appendText(addtext, addcharFormat);
 
 	if (scoretext.length() > 0)
-		cursor->insertText(scoretext, scorecharFormat);
+		appendText(scoretext, scorecharFormat);
 
 	ui->progressBar->setValue(ui->progressBar->value() + progress);
-	QScrollBar *bar = ui->logViewer->verticalScrollBar();
-
-	if (isOnMaxValue)
-		bar->setValue(bar->maximum());
 }
 
 void JudgingDialog::dialogAlert(const QString &msg) {
-	bool isOnMaxValue =
-	    ui->logViewer->verticalScrollBar()->value() == ui->logViewer->verticalScrollBar()->maximum();
 	QTextBlockFormat blockFormat;
 	blockFormat.setLeftMargin(30);
-	cursor->insertBlock(blockFormat);
+	appendBlock(blockFormat);
 	QTextCharFormat format;
 	format.setFontPointSize(9);
 	format.setForeground(QBrush(Qt::gray));
-	cursor->insertText(msg, format);
-	QScrollBar *bar = ui->logViewer->verticalScrollBar();
-
-	if (isOnMaxValue)
-		bar->setValue(bar->maximum());
+	appendText(msg, format);
 }
 
 void JudgingDialog::singleSubtaskDependenceFinished(int x, int y, int status) {
-	bool isOnMaxValue =
-	    ui->logViewer->verticalScrollBar()->value() == ui->logViewer->verticalScrollBar()->maximum();
 	QTextBlockFormat blockFormat;
 	blockFormat.setLeftMargin(30);
-	cursor->insertBlock(blockFormat);
+	appendBlock(blockFormat);
 	QTextCharFormat charFormat;
 	QTextCharFormat ratioFormat;
 	charFormat.setFontPointSize(9);
@@ -288,36 +385,24 @@ void JudgingDialog::singleSubtaskDependenceFinished(int x, int y, int status) {
 		ratioFormat.setFontWeight(QFont::Bold);
 	}
 
-	cursor->insertText(tr("Subtask Dependence %1: #%2: ").arg(x + 1).arg(y), charFormat);
-	cursor->insertText(text, ratioFormat);
-	QScrollBar *bar = ui->logViewer->verticalScrollBar();
-
-	if (isOnMaxValue)
-		bar->setValue(bar->maximum());
+	appendText(tr("Subtask Dependence %1: #%2: ").arg(x + 1).arg(y), charFormat);
+	appendText(text, ratioFormat);
 }
 
 void JudgingDialog::taskJudgingStarted(const QString &taskName) {
-	bool isOnMaxValue =
-	    ui->logViewer->verticalScrollBar()->value() == ui->logViewer->verticalScrollBar()->maximum();
 	QTextBlockFormat blockFormat;
 	blockFormat.setLeftMargin(15);
-	cursor->insertBlock(blockFormat);
+	appendBlock(blockFormat);
 	QTextCharFormat charFormat;
 	charFormat.setFontPointSize(10);
-	cursor->insertText(tr("Start judging task %1").arg(taskName), charFormat);
-	QScrollBar *bar = ui->logViewer->verticalScrollBar();
-
-	if (isOnMaxValue)
-		bar->setValue(bar->maximum());
+	appendText(tr("Start judging task %1").arg(taskName), charFormat);
 }
 
 void JudgingDialog::taskJudgedDisplay(const QString &taskName, const QList<QList<int>> &scoreList,
                                       const int mxScore) {
-	bool isOnMaxValue =
-	    ui->logViewer->verticalScrollBar()->value() == ui->logViewer->verticalScrollBar()->maximum();
 	QTextBlockFormat blockFormat;
 	blockFormat.setLeftMargin(15);
-	cursor->insertBlock(blockFormat);
+	appendBlock(blockFormat);
 	QTextCharFormat charFormat;
 	QTextCharFormat scoreFormat;
 	charFormat.setFontPointSize(10);
@@ -340,12 +425,8 @@ void JudgingDialog::taskJudgedDisplay(const QString &taskName, const QList<QList
 		allScore += miScore;
 	}
 
-	cursor->insertText(tr("Score of Task %1 : ").arg(taskName), charFormat);
-	cursor->insertText(tr("%1 / %2\n").arg(allScore).arg(mxScore), scoreFormat);
-	QScrollBar *bar = ui->logViewer->verticalScrollBar();
-
-	if (isOnMaxValue)
-		bar->setValue(bar->maximum());
+	appendText(tr("Score of Task %1 : ").arg(taskName), charFormat);
+	appendText(tr("%1 / %2\n").arg(allScore).arg(mxScore), scoreFormat);
 }
 
 void JudgingDialog::contestantJudgingStart(const QString &contestantName) {
@@ -353,73 +434,47 @@ void JudgingDialog::contestantJudgingStart(const QString &contestantName) {
 		return;
 
 	lastContestant = contestantName;
-	bool isOnMaxValue =
-	    ui->logViewer->verticalScrollBar()->value() == ui->logViewer->verticalScrollBar()->maximum();
 	QTextBlockFormat blockFormat;
 	blockFormat.setLeftMargin(15);
-	cursor->insertBlock(blockFormat);
-	cursor->insertText(tr("Start judging contestant %1").arg(contestantName), plainLogFormat(ui->logViewer));
-	QScrollBar *bar = ui->logViewer->verticalScrollBar();
-
-	if (isOnMaxValue)
-		bar->setValue(bar->maximum());
+	appendBlock(blockFormat);
+	appendText(tr("Start judging contestant %1").arg(contestantName), plainLogFormat(ui->logViewer));
 }
 
 void JudgingDialog::contestantJudgingFinished() {
-	bool isOnMaxValue =
-	    ui->logViewer->verticalScrollBar()->value() == ui->logViewer->verticalScrollBar()->maximum();
 	QTextBlockFormat blockFormat;
-	cursor->insertBlock(blockFormat);
-	cursor->insertBlock(blockFormat);
-	QScrollBar *bar = ui->logViewer->verticalScrollBar();
-
-	if (isOnMaxValue)
-		bar->setValue(bar->maximum());
+	appendBlock(blockFormat);
+	appendBlock(blockFormat);
 }
 
 void JudgingDialog::contestantJudgedDisplay(const QString &contestantName, const int score,
                                             const int mxScore) {
-	bool isOnMaxValue =
-	    ui->logViewer->verticalScrollBar()->value() == ui->logViewer->verticalScrollBar()->maximum();
 	QTextBlockFormat blockFormat;
 	blockFormat.setLeftMargin(15);
-	cursor->insertBlock(blockFormat);
+	appendBlock(blockFormat);
 	QTextCharFormat charFormat;
 	QTextCharFormat scoreFormat;
 	charFormat.setFontPointSize(12);
 	scoreFormat.setFontPointSize(12);
 	scoreFormat.setFontWeight(QFont::Bold);
 	scoreFormat.setForeground(QBrush(Qt::darkCyan));
-	cursor->insertText(tr("Total score of %1 : ").arg(contestantName), charFormat);
-	cursor->insertText(tr("%1 / %2\n").arg(score).arg(mxScore), scoreFormat);
-	QScrollBar *bar = ui->logViewer->verticalScrollBar();
-
-	if (isOnMaxValue)
-		bar->setValue(bar->maximum());
+	appendText(tr("Total score of %1 : ").arg(contestantName), charFormat);
+	appendText(tr("%1 / %2\n").arg(score).arg(mxScore), scoreFormat);
 }
 
 void JudgingDialog::contestantSkipped(const QString &contestantName, const QString &, const QString &,
                                       int progress) {
-	bool isOnMaxValue =
-	    ui->logViewer->verticalScrollBar()->value() == ui->logViewer->verticalScrollBar()->maximum();
 	QTextBlockFormat blockFormat;
 	blockFormat.setLeftMargin(15);
-	cursor->insertBlock(blockFormat);
-	cursor->insertText(QStringLiteral("%1 ").arg(contestantName), plainLogFormat(ui->logViewer));
-	cursor->insertText(Contestant::disqualifiedText(), plainLogFormat(ui->logViewer));
+	appendBlock(blockFormat);
+	appendText(QStringLiteral("%1 ").arg(contestantName), plainLogFormat(ui->logViewer));
+	appendText(Contestant::disqualifiedText(), plainLogFormat(ui->logViewer));
 	ui->progressBar->setValue(ui->progressBar->value() + progress);
-	QScrollBar *bar = ui->logViewer->verticalScrollBar();
-
-	if (isOnMaxValue)
-		bar->setValue(bar->maximum());
 }
 
 void JudgingDialog::compileError(int progress, int compileState) {
-	bool isOnMaxValue =
-	    ui->logViewer->verticalScrollBar()->value() == ui->logViewer->verticalScrollBar()->maximum();
 	QTextBlockFormat blockFormat;
 	blockFormat.setLeftMargin(30);
-	cursor->insertBlock(blockFormat);
+	appendBlock(blockFormat);
 	QTextCharFormat charFormat;
 	charFormat.setFontPointSize(9);
 	QString text;
@@ -461,12 +516,8 @@ void JudgingDialog::compileError(int progress, int compileState) {
 			break;
 	}
 
-	cursor->insertText(text, charFormat);
+	appendText(text, charFormat);
 	ui->progressBar->setValue(ui->progressBar->value() + progress);
-	QScrollBar *bar = ui->logViewer->verticalScrollBar();
-
-	if (isOnMaxValue)
-		bar->setValue(bar->maximum());
 }
 
 void JudgingDialog::stopJudgingSlot() {

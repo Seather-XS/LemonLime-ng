@@ -17,6 +17,8 @@
 #include <QStringList>
 #include <QTemporaryDir>
 
+#include <memory>
+
 class Contestant;
 class Settings;
 class Task;
@@ -73,7 +75,10 @@ class TaskJudger : public QObject {
 	void makeDialogAlert(QString);
 	int judge();
 
-	QTemporaryDir temporaryDir;
+	// Created on demand inside the judging thread. Creating the directory eagerly in the
+	// constructor meant thousands of file system operations on the GUI thread, which froze
+	// the judging window when a contest had a lot of contestants.
+	std::unique_ptr<QTemporaryDir> temporaryDir;
 
   public:
 	void judgeIt();

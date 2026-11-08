@@ -156,7 +156,7 @@ auto TaskJudger::traditionalTaskPrepare() -> bool {
 
 		if (sourceFile.isEmpty())
 			continue;
-		QDir(QDir::toNativeSeparators(temporaryDir.path()) + QDir::separator()).mkdir(contestantName);
+		QDir(QDir::toNativeSeparators(temporaryDir->path()) + QDir::separator()).mkdir(contestantName);
 		if (task->getTaskType() == Task::Communication || task->getTaskType() == Task::CommunicationExec) {
 			sourceFile = "";
 			sourcePaths = task->getSourceFilesPath();
@@ -164,13 +164,13 @@ auto TaskJudger::traditionalTaskPrepare() -> bool {
 
 			for (int i = 0; i < sourcePaths.length(); i++) {
 				QFile::copy(contestantDirName + QDir::separator() + sourcePaths[i],
-				            QDir::toNativeSeparators(temporaryDir.path()) + QDir::separator() +
+				            QDir::toNativeSeparators(temporaryDir->path()) + QDir::separator() +
 				                contestantName + QDir::separator() + sourceNames[i]);
 				sourceFile = sourceFile + " " + sourceNames[i] + " ";
 			}
 		} else {
 			QFile::copy(contestantDirName + QDir::separator() + sourceFile,
-			            QDir::toNativeSeparators(temporaryDir.path()) + QDir::separator() + contestantName +
+			            QDir::toNativeSeparators(temporaryDir->path()) + QDir::separator() + contestantName +
 			                QDir::separator() + sourceFile);
 		}
 
@@ -185,7 +185,7 @@ auto TaskJudger::traditionalTaskPrepare() -> bool {
 			const QString interactorSource =
 			    Settings::dataPath() + Settings::graderFilePath(taskName, task->getInteractor());
 			const QString copyTarget =
-			    QDir::toNativeSeparators(temporaryDir.path()) + QDir::separator() + contestantName +
+			    QDir::toNativeSeparators(temporaryDir->path()) + QDir::separator() + contestantName +
 			    QDir::separator();
 			QString interactorName = task->getInteractorName();
 
@@ -212,7 +212,7 @@ auto TaskJudger::traditionalTaskPrepare() -> bool {
 
 			for (int i = 0; i < graderPaths.length(); i++) {
 				QFile::copy(Settings::dataPath() + graderPaths[i],
-				            QDir::toNativeSeparators(temporaryDir.path()) + QDir::separator() +
+				            QDir::toNativeSeparators(temporaryDir->path()) + QDir::separator() +
 				                contestantName + QDir::separator() + graderNames[i]);
 				extraFiles = extraFiles + " " + graderNames[i] + " ";
 			}
@@ -325,7 +325,7 @@ auto TaskJudger::traditionalTaskPrepare() -> bool {
 				Lemon::common::suppressConsoleWindow(compilerProcess);
 				compilerProcess.setProcessChannelMode(QProcess::MergedChannels);
 				compilerProcess.setProcessEnvironment(environment);
-				compilerProcess.setWorkingDirectory(QDir::toNativeSeparators(temporaryDir.path()) +
+				compilerProcess.setWorkingDirectory(QDir::toNativeSeparators(temporaryDir->path()) +
 				                                    QDir::separator() + contestantName);
 
 				compilerProcess.start(i->getCompilerLocation(),
@@ -363,7 +363,7 @@ auto TaskJudger::traditionalTaskPrepare() -> bool {
 					    QString::fromLocal8Bit(compilerProcess.readAllStandardOutput().constData());
 				} else {
 					if (i->getCompilerType() == Compiler::Typical) {
-						if (! QDir(QDir::toNativeSeparators(temporaryDir.path()) + QDir::separator() +
+						if (! QDir(QDir::toNativeSeparators(temporaryDir->path()) + QDir::separator() +
 						           contestantName)
 						          .exists(executableFile)) {
 							compileState = InvalidCompiler;
@@ -377,7 +377,7 @@ auto TaskJudger::traditionalTaskPrepare() -> bool {
 							filters[k] = QString("*.") + filters[k];
 						}
 
-						if (QDir(QDir::toNativeSeparators(temporaryDir.path()) + QDir::separator() +
+						if (QDir(QDir::toNativeSeparators(temporaryDir->path()) + QDir::separator() +
 						         contestantName)
 						        .entryList(filters, QDir::Files)
 						        .empty()) {
@@ -448,7 +448,9 @@ void TaskJudger::prepareSpecialJudge() {
 void TaskJudger::judgeIt() {
 	qDebug() << "Start Judging";
 	emit judgingStarted(task->getProblemTitle());
-	if (judge()) {
+	const bool judged = judge();
+
+	if (judged) {
 		contestant->setCheckJudged(taskId, true);
 		contestant->setCompileMessage(taskId, compileMessage);
 		contestant->setCompileState(taskId, compileState);
@@ -468,8 +470,13 @@ void TaskJudger::judgeIt() {
 int TaskJudger::judge() {
 	isJudging = true;
 	QString contestantName = contestant->getContestantName();
-	if (! temporaryDir.isValid())
-		return 0;
+
+	if (! temporaryDir) {
+		temporaryDir = std::make_unique<QTemporaryDir>();
+
+		if (! temporaryDir->isValid())
+			return 0;
+	}
 
 	if (task->getTaskType() != Task::AnswersOnly)
 		if (! traditionalTaskPrepare())
@@ -547,7 +554,7 @@ int TaskJudger::judge() {
 			thread->setExtraTimeRatio(settings->getDefaultExtraTimeRatio());
 			thread->setRequireReturnZero(settings->getRequireReturnZero());
 			QString workingDirectory = QDir::toNativeSeparators(
-			                               QDir(QDir::toNativeSeparators(temporaryDir.path()) +
+			                               QDir(QDir::toNativeSeparators(temporaryDir->path()) +
 			                                    QDir::separator() + contestantName)
 			                                   .absolutePath()) +
 			                           QDir::separator();

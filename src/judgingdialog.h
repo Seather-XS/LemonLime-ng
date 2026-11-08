@@ -11,9 +11,13 @@
 
 #include "base/LemonType.hpp"
 #include <QDialog>
+#include <QTextBlockFormat>
+#include <QTextCharFormat>
 #include <QTextCursor>
+#include <QVector>
 
 class Contest;
+class QTimer;
 
 namespace Ui {
 	class JudgingDialog;
@@ -33,13 +37,27 @@ class JudgingDialog : public QDialog {
   private slots:
 	void stopJudgingSlot();
 	void sendNotify(QString, QString);
+	void flushLog();
 
   private:
+	struct LogChunk {
+		bool startsBlock{};
+		QTextBlockFormat blockFormat;
+		QString text;
+		QTextCharFormat textFormat;
+	};
+
 	Ui::JudgingDialog *ui;
 	Contest *curContest{};
 	QTextCursor *cursor;
+	QVector<LogChunk> pendingLog;
+	QTimer *logFlushTimer{};
 	bool stopJudging{};
 	QString lastContestant;
+
+	void prepareForJudging();
+	void appendBlock(const QTextBlockFormat &blockFormat);
+	void appendText(const QString &text, const QTextCharFormat &textFormat);
 
   public slots:
 	void dialogAlert(const QString &);

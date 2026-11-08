@@ -42,6 +42,7 @@ class ExportWidget : public QWidget {
 	void setDayFile(const QString &);
 	void setDefaultStatementFile(const QString &);
 	void refresh();
+	void scheduleRefresh();
 
   private slots:
 	void kindChanged();
@@ -66,7 +67,6 @@ class ExportWidget : public QWidget {
 	void appendLog(const QString &);
 	void syncOptions();
 	void syncOptionWidgets();
-	void scheduleRefresh();
 	QTreeWidgetItem *folderNode(QTreeWidgetItem *root, const QString &path);
 	QTreeWidgetItem *archiveNode(const QString &path);
 	QIcon fileIconFor(const QString &fileName);
@@ -79,6 +79,7 @@ class ExportWidget : public QWidget {
 	PackageBuilder *builder{nullptr};
 	QString dayFile;
 	QString defaultStatementFile;
+	QString cachedFileState;
 	QTimer *refreshTimer{nullptr};
 	bool needsRefresh{false};
 	bool duplicatesLocked{false};

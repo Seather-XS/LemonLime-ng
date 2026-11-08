@@ -571,6 +571,10 @@ void Contest::judgeAll() {
 
 void Contest::stopJudgingSlot() {
 	stopJudging = true;
+
+	if (! controller)
+		return;
+
 	QMetaObject::invokeMethod(controller, "stop");
 }
 

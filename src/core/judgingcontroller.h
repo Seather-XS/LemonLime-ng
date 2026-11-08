@@ -21,6 +21,7 @@ class JudgingController : public QObject {
 
   public:
 	explicit JudgingController(Settings *settings, QObject *parent = nullptr);
+	~JudgingController() override;
 	void addTask(TaskJudger *judger);
 
   private:
