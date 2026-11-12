@@ -35,6 +35,7 @@
 #include <QByteArrayView>
 #include <QDesktopServices>
 #include <QFileDialog>
+#include <QDirIterator>
 #include <QInputDialog>
 #include <QLineEdit>
 #include <QMessageBox>
@@ -374,17 +375,19 @@ void copyPath(const QString &fromPath, const QString &toPath) {
 void LemonLime::cleanupButtonClicked() {
 	QString text;
 	text += tr("Are you sure to Clean up Files?") + "<br>";
-	text += tr("Reading guide are recommended.") + "<br>";
 	QMessageBox::StandardButton res =
 	    QMessageBox::warning(this, tr("Clean up Files"), text,
 	                         QMessageBox::Yes | QMessageBox::No | QMessageBox::Abort, QMessageBox::No);
 
 	if (res == QMessageBox::Yes) {
+		const bool organizeStructure =
+		    QMessageBox::question(this, tr("Clean up Files"), tr("Organize file structure?"),
+		                          QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes;
 		QDir basDir(Settings::sourcePath());
 		basDir.setFilter(QDir::Dirs | QDir::NoDotAndDotDot);
 		QFileInfoList basDirLis = basDir.entryInfoList();
 		int tarcnt = basDirLis.size();
-		QString backupFolder = "source_bak_%1";
+		QString backupFolder = "answers_bak_%1";
 		int backupNum = 0;
 		QDir tempBackupLoca;
 
@@ -494,78 +497,114 @@ void LemonLime::cleanupButtonClicked() {
 		process->setLabelText(tr("Now Cleaning..."));
 		QCoreApplication::processEvents();
 		basDir.setFilter(QDir::Dirs | QDir::NoDotAndDotDot);
+		int failedMoveCount = 0;
+		int failedRemovalCount = 0;
 
 		for (const auto &conDirWho : basDir.entryInfoList()) {
-			QDir conDir(conDirWho.filePath());
-			conDir.setFilter(QDir::Files | QDir::Hidden);
-
-			for (const auto &proFilWho : conDir.entryInfoList()) {
-				if (proFilWho.suffix().length() <= 0 || proFilWho.suffix().toUpper() == "EXE")
-					QFile::remove(proFilWho.absoluteFilePath());
+			QDir contestantDir(conDirWho.filePath());
+			if (organizeStructure) {
+				for (const auto &taskName : nameSet)
+					contestantDir.mkpath(taskName);
 			}
 
-			conDir.setFilter(QDir::Dirs | QDir::NoDotAndDotDot);
+			QList<QPair<QString, Task *>> codeFiles;
+			QList<QString> filesToRemove;
+			QDirIterator fileIterator(conDirWho.filePath(), QDir::Files | QDir::Hidden | QDir::System,
+			                          QDirIterator::Subdirectories);
+			while (fileIterator.hasNext()) {
+				const QString filePath = fileIterator.next();
+				const QFileInfo fileInfo(filePath);
+				const QString baseName = fileInfo.completeBaseName();
+				Task *task = nullptr;
 
-			for (const auto &proDirWho : conDir.entryInfoList()) {
-				if (nameSet.contains(proDirWho.fileName())) {
-					QDir proDir(proDirWho.filePath());
-					proDir.setFilter(QDir::Files | QDir::Hidden);
-
-					for (const auto &sorFilWho : proDir.entryInfoList()) {
-						if (sorFilWho.suffix().length() > 0 && sorFilWho.suffix().toUpper() != "EXE")
-							QFile::copy(sorFilWho.filePath(),
-							            conDirWho.filePath() + QDir::separator() + sorFilWho.fileName());
+				if (!fileInfo.suffix().isEmpty() &&
+				    fileInfo.suffix().compare(QStringLiteral("exe"), Qt::CaseInsensitive) != 0 &&
+				    tarNameSet.contains(baseName)) {
+					const QString taskName = origSet.value(baseName);
+					const int taskIndex = typeSet.value(taskName, -1);
+					if (taskIndex >= 0) {
+						task = taskList[taskIndex];
+						const Task::TaskType taskType = task->getTaskType();
+						if (taskType == Task::AnswersOnly) {
+							if (fileInfo.suffix().compare(task->getAnswerFileExtension(),
+							                              Qt::CaseInsensitive) != 0)
+								task = nullptr;
+						} else if (taskType == Task::Traditional || taskType == Task::Interaction ||
+						           taskType == Task::Communication || taskType == Task::CommunicationExec) {
+							const bool isInputOrOutput = fileInfo.fileName() == task->getInputFileName() ||
+							                             fileInfo.fileName() == task->getOutputFileName();
+							bool hasValidSourceExtension = false;
+							for (const auto *compiler : settings->getCompilerList()) {
+								if (task->getCompilerConfiguration(compiler->getCompilerName()) ==
+								    QStringLiteral("disable"))
+									continue;
+								for (const auto &extension : compiler->getSourceExtensions()) {
+									if (fileInfo.suffix().compare(extension, Qt::CaseInsensitive) == 0) {
+										hasValidSourceExtension = true;
+										break;
+									}
+								}
+								if (hasValidSourceExtension)
+									break;
+							}
+							if (isInputOrOutput || !hasValidSourceExtension)
+								task = nullptr;
+						} else {
+							task = nullptr;
+						}
 					}
 				}
 
-				removePath(proDirWho.absoluteFilePath());
+				if (!task)
+					filesToRemove.append(filePath);
+				else
+					codeFiles.append(qMakePair(filePath, task));
 			}
 
-			for (const auto &proName : nameSet) {
-				conDir.mkpath(proName);
+			for (const auto &filePath : filesToRemove) {
+				if (!QFile::remove(filePath) && QFileInfo::exists(filePath))
+					failedRemovalCount++;
 			}
 
-			conDir.setFilter(QDir::Files | QDir::Hidden);
-
-			for (const auto &proFilWho : conDir.entryInfoList()) {
-				QString proFilName = proFilWho.fileName();
-				QString proName = proFilName;
-				proName.truncate(proName.lastIndexOf("."));
-
-				if (tarNameSet.contains(proName)) {
-					QString taskName = origSet[proName];
-					int who = typeSet[taskName];
-					int types = taskList[who]->getTaskType();
-
-					if (types == Task::Traditional || types == Task::Interaction ||
-					    types == Task::Communication || types == Task::CommunicationExec) {
-						if (proFilName != taskList[who]->getInputFileName() &&
-						    proFilName != taskList[who]->getOutputFileName())
-							QFile::copy(proFilWho.filePath(), conDirWho.filePath() + QDir::separator() +
-							                                      taskName + QDir::separator() + proFilName);
-					} else if (types == Task::AnswersOnly) {
-						if (proFilWho.suffix() == taskList[who]->getAnswerFileExtension())
-							QFile::copy(proFilWho.filePath(), conDirWho.filePath() + QDir::separator() +
-							                                      taskName + QDir::separator() + proFilName);
-					}
+			if (organizeStructure) {
+				for (const auto &codeFile : codeFiles) {
+					const QString targetDirectory =
+					    conDirWho.filePath() + QDir::separator() + codeFile.second->getSourceFileName();
+					const QString targetPath =
+					    targetDirectory + QDir::separator() + QFileInfo(codeFile.first).fileName();
+					if (codeFile.first == targetPath)
+						continue;
+					if (QFileInfo::exists(targetPath) || !QFile::rename(codeFile.first, targetPath))
+						failedMoveCount++;
 				}
 
-				QFile::remove(proFilWho.absoluteFilePath());
-			}
+				QDirIterator directoryIterator(conDirWho.filePath(), QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot,
+				                               QDirIterator::Subdirectories);
+				QStringList directories;
+				while (directoryIterator.hasNext())
+					directories.append(directoryIterator.next());
+				std::sort(directories.begin(), directories.end(),
+				          [](const QString &left, const QString &right) { return left.size() > right.size(); });
+				for (const auto &directory : directories) {
+					if (QFileInfo(directory).path() == conDirWho.filePath() &&
+					    nameSet.contains(QFileInfo(directory).fileName()))
+						continue;
+					QDir().rmdir(directory);
+				}
 
-			conDir.setFilter(QDir::Dirs | QDir::NoDotAndDotDot);
-
-			for (const auto &proDirWho : conDir.entryInfoList()) {
-				QDir proDir(proDirWho.filePath());
-				proDir.setFilter(QDir::Files | QDir::Hidden);
-
-				for (const auto &sorFilWho : proDir.entryInfoList())
-					QFile::copy(sorFilWho.filePath(),
-					            conDirWho.filePath() + QDir::separator() + sorFilWho.fileName());
 			}
 
 			process->setValue(process->value() + 1);
 			QCoreApplication::processEvents();
+		}
+
+		if (failedMoveCount > 0 || failedRemovalCount > 0) {
+			QStringList warnings;
+			if (failedMoveCount > 0)
+				warnings.append(tr("Could not move %1 code file(s); they were left in place.").arg(failedMoveCount));
+			if (failedRemovalCount > 0)
+				warnings.append(tr("Could not remove %1 file(s) with invalid extensions.").arg(failedRemovalCount));
+			QMessageBox::warning(this, tr("Clean up Files"), warnings.join(QLatin1Char('\n')));
 		}
 
 		delete process;

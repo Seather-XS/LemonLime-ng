@@ -3008,8 +3008,18 @@ Depends: </source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../src/lemon.cpp" line="383"/>
-        <source>Reading guide are recommended.</source>
+        <location filename="../src/lemon.cpp" line="386"/>
+        <source>Organize file structure?</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/lemon.cpp" line="590"/>
+        <source>Could not move %1 code file(s); they were left in place.</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/lemon.cpp" line="592"/>
+        <source>Could not remove %1 file(s) with invalid extensions.</source>
         <translation></translation>
     </message>
     <message>

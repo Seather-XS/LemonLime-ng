@@ -3035,9 +3035,19 @@ Depends: </source>
         <translation>確定要整理檔案嗎？</translation>
     </message>
     <message>
-        <location filename="../src/lemon.cpp" line="383"/>
-        <source>Reading guide are recommended.</source>
-        <translation>建議參看教程後再確認操作。</translation>
+        <location filename="../src/lemon.cpp" line="386"/>
+        <source>Organize file structure?</source>
+        <translation>整理檔案結構？</translation>
+    </message>
+    <message>
+        <location filename="../src/lemon.cpp" line="590"/>
+        <source>Could not move %1 code file(s); they were left in place.</source>
+        <translation>有 %1 個程式碼檔案無法移動，已保留在原位置。</translation>
+    </message>
+    <message>
+        <location filename="../src/lemon.cpp" line="592"/>
+        <source>Could not remove %1 file(s) with invalid extensions.</source>
+        <translation>有 %1 個副檔名不正確的檔案無法清除。</translation>
     </message>
     <message>
         <location filename="../src/lemon.cpp" line="401"/>
