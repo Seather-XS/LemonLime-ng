@@ -24,11 +24,17 @@ class DataGenerator : public QObject {
 		enum class WriteMode { None, Overwrite, Append };
 
 		QString taskDirectory;
-		QString namePattern;
-		QString sampleNamePattern;
+		QString namePattern{QStringLiteral("<name><testid>")};
+		QString sampleNamePattern{QStringLiteral("<name><testid>")};
 		QString inputSuffix{QStringLiteral(".in")};
 		QString outputSuffix{QStringLiteral(".ans")};
 		QString sampleSuffix{QStringLiteral(".ans")};
+		bool noInputFile{false};
+		bool noOutputFile{false};
+		bool interactionTask{false};
+		QString interactorSource;
+		QString interactorName;
+		QString graderSource;
 		bool subtaskMode{false};
 		int caseCount{10};
 		QList<int> subtaskCases;

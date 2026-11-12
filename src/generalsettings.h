@@ -43,5 +43,6 @@ class GeneralSettings : public QWidget {
 	void inputFileExtensionsChanged(const QString &);
 	void outputFileExtensionsChanged(const QString &);
 	void requireReturnZeroChanged(int);
+	void autoDeleteAppLogsAfterJudgingChanged(int);
 	void onLanguageComboBoxChanged(const QString &);
 };

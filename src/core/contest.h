@@ -39,6 +39,7 @@ class Contest : public QObject {
 	const QString &getContestTitle() const;
 
 	bool getRegionEnabled() const;
+	bool shouldAutoDeleteAppLogsAfterJudging() const;
 	bool getViolationCheck() const;
 	bool isViolationCompilerEnabled(const QString &compilerName) const;
 	bool isViolationCompilerSelected(const QString &compilerName) const;

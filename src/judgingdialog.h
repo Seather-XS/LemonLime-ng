@@ -56,6 +56,8 @@ class JudgingDialog : public QDialog {
 	QString lastContestant;
 
 	void prepareForJudging();
+	void prepareAppLogging();
+	void clearAppLogsAfterJudging();
 	void appendBlock(const QTextBlockFormat &blockFormat);
 	void appendText(const QString &text, const QTextCharFormat &textFormat);
 

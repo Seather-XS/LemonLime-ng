@@ -81,6 +81,7 @@ class Settings {
 	int getRejudgeTimes() const;
 	int getMaxJudgingThreads() const;
 	bool getRequireReturnZero() const;
+	bool getAutoDeleteAppLogsAfterJudging() const;
 	double getDefaultExtraTimeRatio() const;
 	const QString &getDefaultInputFileExtension() const;
 	const QString &getDefaultOutputFileExtension() const;
@@ -103,6 +104,7 @@ class Settings {
 	void setRejudgeTimes(int);
 	void setMaxJudgingThreads(int);
 	void setRequireReturnZero(bool);
+	void setAutoDeleteAppLogsAfterJudging(bool);
 	void setDefaultInputFileExtension(const QString &);
 	void setDefaultOutputFileExtension(const QString &);
 	void setInputFileExtensions(const QString &);
@@ -161,6 +163,7 @@ class Settings {
 	int rejudgeTimes{};
 	int maxJudgingThreads{};
 	bool requireReturnZero{true};
+	bool autoDeleteAppLogsAfterJudging{true};
 	double defaultExtraTimeRatio{};
 	QString defaultInputFileExtension;
 	QString defaultOutputFileExtension;

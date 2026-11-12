@@ -2213,6 +2213,11 @@ Depends: </source>
         <source>Maximum Judging Thread</source>
         <translation>最大評測執行緒數</translation>
     </message>
+    <message>
+        <location filename="../src/forms/generalsettings.ui" line="813"/>
+        <source>Delete AppData logs after judging contestant code</source>
+        <translation>測試選手程式碼後自動刪除 AppData 日誌</translation>
+    </message>
 </context>
 <context>
     <name>JudgingDialog</name>
@@ -2430,6 +2435,22 @@ Depends: </source>
         <location filename="../src/judgingdialog.cpp" line="236"/>
         <source>Contestant %3 Test case %1.%2: </source>
         <translation>選手 %3 測試點 %1.%2: </translation>
+    </message>
+    <message>
+        <location filename="../src/judgingdialog.cpp" line="74"/>
+        <source>Unable to enable AppData logging: %1</source>
+        <translation>無法啟用 AppData 日誌記錄：%1</translation>
+    </message>
+    <message>
+        <location filename="../src/judgingdialog.cpp" line="85"/>
+        <source>Failed to delete AppData log files: %1</source>
+        <translation>無法刪除以下 AppData 日誌檔案：%1</translation>
+    </message>
+    <message>
+        <location filename="../src/judgingdialog.cpp" line="75"/>
+        <location filename="../src/judgingdialog.cpp" line="85"/>
+        <source>Warning</source>
+        <translation>警告</translation>
     </message>
 </context>
 <context>
@@ -3241,9 +3262,19 @@ Depends: </source>
         <translation>新增比賽日</translation>
     </message>
     <message>
+        <location filename="../src/lemon.cpp"/>
+        <source>New Contest</source>
+        <translation>新建比賽</translation>
+    </message>
+    <message>
         <location filename="../src/lemon.cpp" line="1497"/>
         <source>The folder name cannot contain path separators.</source>
         <translation>資料夾名稱不能包含路徑分隔符號。</translation>
+    </message>
+    <message>
+        <location filename="../src/lemon.cpp"/>
+        <source>The saving name cannot contain path separators.</source>
+        <translation>儲存檔名不能包含路徑分隔符號。</translation>
     </message>
     <message>
         <location filename="../src/lemon.cpp" line="1507"/>
@@ -4935,8 +4966,23 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location filename="../src/core/datagenerator.cpp"/>
-        <source>Put gen.cpp (generator) and sol.cpp (model solution) into %1.</source>
-        <translation>請把 gen.cpp（生成器）與 sol.cpp（標準程式）放進 %1。</translation>
+        <source>Put the required gen.cpp (generator) and sol.cpp (model solution) into %1.</source>
+        <translation>請把需要的 gen.cpp（生成器）與 sol.cpp（標準程式）放進 %1。</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>Configure the interaction interactor and grader for this task before generating data.</source>
+        <translation>產生資料前，請先在試題設定中設定互動題的 interactor 和 grader。</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>Cannot copy the interaction solution, interactor, or grader into the build folder.</source>
+        <translation>無法將互動題標準程式、interactor 或 grader 複製到編譯目錄。</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>Created empty %1.</source>
+        <translation>已建立空檔案 %1。</translation>
     </message>
     <message>
         <location filename="../src/core/datagenerator.cpp"/>
@@ -5133,6 +5179,11 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>
+        <source>Test Point Count</source>
+        <translation>測試點數量</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
         <source>Test Points per Subtask</source>
         <translation>子任務測試點數目</translation>
     </message>
@@ -5153,6 +5204,11 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>
+        <source>Sample Count</source>
+        <translation>範例數量</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
         <source>Samples are generated with sub_id -1 and written to down/.</source>
         <translation>範例產生時 sub_id 固定為 -1，檔案寫到 down/。</translation>
     </message>
@@ -5170,6 +5226,26 @@ p, li { white-space: pre-wrap; }
         <location filename="../src/datawidget.cpp"/>
         <source>Sample Output Suffix</source>
         <translation>範例輸出後綴</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>No input file needed</source>
+        <translation>不需要輸入檔案</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Create an empty input file without running gen.cpp.</source>
+        <translation>建立空的輸入檔案，不執行 gen.cpp。</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>No output file needed</source>
+        <translation>不需要輸出檔案</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Create an empty output file without compiling or running sol.cpp.</source>
+        <translation>建立空的輸出檔案，不編譯或執行 sol.cpp。</translation>
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>
@@ -5380,6 +5456,11 @@ p, li { white-space: pre-wrap; }
         <location filename="../src/datawidget.cpp"/>
         <source>Fill in the test points per subtask, e.g. "5,5,4,6".</source>
         <translation>請填寫各子任務測試點數量，例如 "5,5,4,6"。</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>The number of test points must be an integer between 1 and 1000.</source>
+        <translation>測試點數量必須是 1 到 1000 之間的整數。</translation>
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>

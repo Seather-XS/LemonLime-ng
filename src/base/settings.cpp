@@ -21,6 +21,38 @@
 
 #define LEMON_MODULE_NAME "Setting"
 
+namespace {
+	const QString LEGACY_SETTINGS_MIGRATION_KEY =
+	    QStringLiteral("Migration/LegacyLemonLimeSettingsComplete");
+
+	void migrateLegacySettingsIfNeeded() {
+		QSettings settings;
+
+		if (settings.value(LEGACY_SETTINGS_MIGRATION_KEY, false).toBool())
+			return;
+
+		QSettings legacySettings(QStringLiteral("LemonLime"), QStringLiteral("lemon"));
+		legacySettings.sync();
+
+		if (legacySettings.status() != QSettings::NoError) {
+			WARN("Failed to read legacy LemonLime settings");
+			return;
+		}
+
+		for (const QString &key : legacySettings.allKeys())
+			settings.setValue(key, legacySettings.value(key));
+
+		settings.setValue(LEGACY_SETTINGS_MIGRATION_KEY, true);
+		settings.sync();
+
+		if (settings.status() != QSettings::NoError) {
+			settings.remove(LEGACY_SETTINGS_MIGRATION_KEY);
+			settings.sync();
+			WARN("Failed to migrate legacy LemonLime settings");
+		}
+	}
+}
+
 ColorTheme::ColorTheme() {}
 
 void ColorTheme::setColor(const hslTuple &_mx, const hslTuple &_mi, const hslTuple &_nf, const hslTuple &_ce,
@@ -127,6 +159,8 @@ auto Settings::getMaxJudgingThreads() const -> int { return maxJudgingThreads; }
 
 auto Settings::getRequireReturnZero() const -> bool { return requireReturnZero; }
 
+auto Settings::getAutoDeleteAppLogsAfterJudging() const -> bool { return autoDeleteAppLogsAfterJudging; }
+
 auto Settings::getDefaultExtraTimeRatio() const -> double { return defaultExtraTimeRatio; }
 
 auto Settings::getDefaultInputFileExtension() const -> const QString & { return defaultInputFileExtension; }
@@ -198,6 +232,11 @@ void Settings::setMaxJudgingThreads(int number) {
 void Settings::setRequireReturnZero(bool required) {
 	requireReturnZero = required;
 	DEBUG("Set Require Return Zero to " + QString::number(required));
+}
+
+void Settings::setAutoDeleteAppLogsAfterJudging(bool enabled) {
+	autoDeleteAppLogsAfterJudging = enabled;
+	DEBUG("Set Auto Delete App Logs After Judging to " + QString::number(enabled));
 }
 
 void Settings::setDefaultInputFileExtension(const QString &extension) {
@@ -387,6 +426,7 @@ void Settings::copyFrom(Settings *other) {
 	setRejudgeTimes(other->getRejudgeTimes());
 	setMaxJudgingThreads(other->getMaxJudgingThreads());
 	setRequireReturnZero(other->getRequireReturnZero());
+	setAutoDeleteAppLogsAfterJudging(other->getAutoDeleteAppLogsAfterJudging());
 	setDefaultInputFileExtension(other->getDefaultInputFileExtension());
 	setDefaultOutputFileExtension(other->getDefaultOutputFileExtension());
 	setInputFileExtensions(other->getInputFileExtensions().join(";"));
@@ -424,7 +464,7 @@ void Settings::copyFrom(Settings *other) {
 }
 
 void Settings::saveSettings() {
-	QSettings settings("LemonLime", "lemon");
+	QSettings settings;
 	settings.setValue("UiLanguage", uiLanguage);
 	settings.beginGroup("GeneralSettings");
 	settings.setValue("DefaultFullScore", defaultFullScore);
@@ -437,6 +477,7 @@ void Settings::saveSettings() {
 	settings.setValue("MaximumRejudgeTimes", rejudgeTimes);
 	settings.setValue("MaximumJudgingThreads", maxJudgingThreads);
 	settings.setValue("RequireReturnZero", requireReturnZero);
+	settings.setValue("AutoDeleteAppLogsAfterJudging", autoDeleteAppLogsAfterJudging);
 	settings.setValue("DefaultInputFileExtension", defaultInputFileExtension);
 	settings.setValue("DefaultOutputFileExtension", defaultOutputFileExtension);
 	settings.setValue("InputFileExtensions", inputFileExtensions);
@@ -521,6 +562,8 @@ void Settings::saveSettings() {
 }
 
 void Settings::loadSettings() {
+	migrateLegacySettingsIfNeeded();
+
 	for (auto &i : compilerList)
 		delete i;
 	for (auto &i : colorThemeList)
@@ -529,7 +572,7 @@ void Settings::loadSettings() {
 	compilerList.clear();
 	colorThemeList.clear();
 	recentContest.clear();
-	QSettings settings("LemonLime", "lemon");
+	QSettings settings;
 	uiLanguage = settings.value("UiLanguage", QLocale::system().name()).toString();
 	settings.beginGroup("GeneralSettings");
 	defaultFullScore = settings.value("DefaultFullScore", 10).toInt();
@@ -542,6 +585,7 @@ void Settings::loadSettings() {
 	rejudgeTimes = settings.value("MaximumRejudgeTimes", 1).toInt();
 	maxJudgingThreads = settings.value("MaximumJudgingThreads", 1).toInt();
 	requireReturnZero = settings.value("RequireReturnZero", true).toBool();
+	autoDeleteAppLogsAfterJudging = settings.value("AutoDeleteAppLogsAfterJudging", true).toBool();
 	defaultInputFileExtension = settings.value("DefaultInputFileExtension", "in").toString();
 	defaultOutputFileExtension = settings.value("DefaultOutputFileExtension", "out").toString();
 	inputFileExtensions = settings.value("InputFileExtensions", QStringList() << "in").toStringList();

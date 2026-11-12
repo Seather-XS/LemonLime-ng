@@ -62,7 +62,7 @@ void DayDialog::setContext(const QString &contestDir, const QList<DayEntry> &day
 		ui->dayTable->selectRow(currentIndex);
 	}
 
-	ui->dayTitle->setText(tr("Day %1").arg(days.size() + 1));
+	ui->dayTitle->setText(QStringLiteral("day%1").arg(days.size() + 1));
 	folderEdited = false;
 	ui->dayFolder->setText(ui->dayTitle->text());
 	updatePathPreview();

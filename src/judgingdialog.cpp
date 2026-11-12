@@ -9,6 +9,7 @@
 
 #include "judgingdialog.h"
 #include "ui_judgingdialog.h"
+#include "base/LemonLog.hpp"
 #include "base/LemonType.hpp"
 #include "core/contest.h"
 #include "core/contestant.h"
@@ -67,6 +68,25 @@ void JudgingDialog::prepareForJudging() {
 	repaint();
 }
 
+void JudgingDialog::prepareAppLogging() {
+	const QString error = Lemon::base::enableAppFileLogging();
+
+	if (! error.isEmpty())
+		QMessageBox::warning(this, tr("Warning"), tr("Unable to enable AppData logging: %1").arg(error));
+}
+
+void JudgingDialog::clearAppLogsAfterJudging() {
+	if (! curContest->shouldAutoDeleteAppLogsAfterJudging())
+		return;
+
+	const QStringList failures = Lemon::base::clearAppLogFiles();
+
+	if (! failures.isEmpty())
+		QMessageBox::warning(this, tr("Warning"),
+		                     tr("Failed to delete AppData log files: %1")
+		                         .arg(failures.join(QStringLiteral("; "))));
+}
+
 void JudgingDialog::appendBlock(const QTextBlockFormat &blockFormat) {
 	LogChunk chunk;
 	chunk.startsBlock = true;
@@ -106,6 +126,8 @@ void JudgingDialog::flushLog() {
 	QTextDocument staging;
 	QTextCursor stagingCursor(&staging);
 	bool stagingEmpty = true;
+	QTextBlockFormat firstBlockFormat;
+	bool hasFirstBlockFormat = false;
 
 	for (const LogChunk &chunk : pendingLog) {
 		if (chunk.startsBlock) {
@@ -113,6 +135,8 @@ void JudgingDialog::flushLog() {
 			// blank line at every batch boundary.
 			if (stagingEmpty) {
 				stagingCursor.setBlockFormat(chunk.blockFormat);
+				firstBlockFormat = chunk.blockFormat;
+				hasFirstBlockFormat = true;
 				stagingEmpty = false;
 			} else {
 				stagingCursor.insertBlock(chunk.blockFormat);
@@ -132,6 +156,9 @@ void JudgingDialog::flushLog() {
 	// unless the log is still empty.
 	if (! document->isEmpty())
 		cursor->insertBlock();
+
+	if (hasFirstBlockFormat)
+		cursor->setBlockFormat(firstBlockFormat);
 
 	cursor->insertFragment(QTextDocumentFragment(&staging));
 
@@ -175,6 +202,7 @@ void JudgingDialog::setContest(Contest *contest) {
 }
 
 void JudgingDialog::judge(const QList<std::pair<QString, QVector<int>>> &lists, bool ignoreRules) {
+	prepareAppLogging();
 	stopJudging = false;
 	int allTime = 0;
 	int listsSize = lists.size();
@@ -192,9 +220,11 @@ void JudgingDialog::judge(const QList<std::pair<QString, QVector<int>>> &lists, 
 	flushLog();
 
 	sendNotify(tr("Finished"), tr("Judge Finished - LemonLime"));
+	clearAppLogsAfterJudging();
 }
 
 void JudgingDialog::judgeAll() {
+	prepareAppLogging();
 	stopJudging = false;
 	ui->progressBar->setMaximum(curContest->getTotalTimeLimit() * curContest->getContestantList().size());
 
@@ -203,6 +233,7 @@ void JudgingDialog::judgeAll() {
 	flushLog();
 
 	sendNotify(tr("Judge All: Finished"), tr("Judge Finished - LemonLime"));
+	clearAppLogsAfterJudging();
 	accept();
 }
 

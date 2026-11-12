@@ -67,7 +67,7 @@ namespace {
 		}
 	}
 
-	Compiler *pickCompiler(Settings *settings) {
+	Compiler *pickCompiler(Settings *settings, const Task *task) {
 		if (! settings)
 			return nullptr;
 
@@ -75,6 +75,10 @@ namespace {
 
 		for (Compiler *compiler : settings->getCompilerList()) {
 			if (! compiler || compiler->getCompilerType() != Compiler::Typical)
+				continue;
+
+			if (task && task->getCompilerConfiguration(compiler->getCompilerName()) ==
+			                QStringLiteral("disable"))
 				continue;
 
 			if (! compiler->getSourceExtensions().contains(QStringLiteral("cpp")))
@@ -299,53 +303,52 @@ void DataWidget::buildUi() {
 	                           "<testid> is zero-padded to two digits when naming by subtask. "
 	                           "Sample names never use <subid>: it is dropped, and the generator still "
 	                           "gets sub_id -1."));
-	form->addRow(tr("File Name Prefix"), patternEdit);
-
-	subtaskBox = new QCheckBox(tr("Configure by Subtask"), settingsBox);
-	subtaskBox->setToolTip(tr("One test point per subtask; a later subtask only scores when the earlier ones pass."));
-	form->addRow(QString(), subtaskBox);
-
-	caseSpin = new QSpinBox(settingsBox);
-	caseSpin->setRange(1, 1000);
-	caseSpin->setValue(10);
-	subtaskLabel = new QLabel(tr("Test Points per Subtask"), settingsBox);
-	subtaskEdit = new QLineEdit(settingsBox);
-	subtaskEdit->setPlaceholderText(QStringLiteral("5,5,5,10"));
-	subtaskEdit->setToolTip(tr("Number of test points in each subtask, separated by commas."));
+	caseCountEdit = new QLineEdit(QStringLiteral("10"), settingsBox);
+	caseCountEdit->setMaximumWidth(110);
+	caseCountLabel = new QLabel(tr("Test Point Count"), settingsBox);
 
 	auto *casesRow = new QWidget(settingsBox);
 	auto *casesLayout = new QHBoxLayout(casesRow);
 	casesLayout->setContentsMargins(0, 0, 0, 0);
-	casesLayout->addWidget(new QLabel(tr("Test Cases"), casesRow));
-	casesLayout->addWidget(caseSpin);
+	casesLayout->addWidget(caseCountLabel);
+	casesLayout->addWidget(caseCountEdit);
 	casesLayout->addSpacing(16);
-	casesLayout->addWidget(subtaskLabel);
-	casesLayout->addWidget(subtaskEdit, 1);
+	casesLayout->addWidget(new QLabel(tr("File Name Prefix"), casesRow));
+	casesLayout->addWidget(patternEdit, 1);
 	form->addRow(QString(), casesRow);
-
-	subtaskNamingBox = new QCheckBox(tr("Name Files by Subtask"), settingsBox);
-	subtaskNamingBox->setToolTip(tr("\"<subid>\" becomes usable and \"<testid>\" counts within each subtask. "
-	                                "Otherwise the test points are numbered in generation order."));
-	form->addRow(QString(), subtaskNamingBox);
 
 	sampleSpin = new QSpinBox(settingsBox);
 	sampleSpin->setRange(0, 1000);
 	sampleSpin->setValue(0);
 	sampleSpin->setToolTip(tr("Samples are generated with sub_id -1 and written to down/."));
-	samplePatternEdit = new QLineEdit(settingsBox);
-	samplePatternEdit->setPlaceholderText(QStringLiteral("<name><testid>"));
+	samplePatternEdit = new QLineEdit(QStringLiteral("<name><testid>"), settingsBox);
 	samplePatternEdit->setToolTip(tr("Leave empty to use the file name prefix. \"<subid>\" is dropped for samples, "
 	                                 "and \"<testid>\" is the sample index."));
+	sampleCountLabel = new QLabel(tr("Sample Count"), settingsBox);
 
 	auto *sampleRow = new QWidget(settingsBox);
 	auto *sampleLayout = new QHBoxLayout(sampleRow);
 	sampleLayout->setContentsMargins(0, 0, 0, 0);
-	sampleLayout->addWidget(new QLabel(tr("Samples"), sampleRow));
+	sampleLayout->addWidget(sampleCountLabel);
 	sampleLayout->addWidget(sampleSpin);
 	sampleLayout->addSpacing(16);
 	sampleLayout->addWidget(new QLabel(tr("Sample File Name Prefix"), sampleRow));
 	sampleLayout->addWidget(samplePatternEdit, 1);
 	form->addRow(QString(), sampleRow);
+
+	subtaskBox = new QCheckBox(tr("Configure by Subtask"), settingsBox);
+	subtaskBox->setToolTip(tr("One test point per subtask; a later subtask only scores when the earlier ones pass."));
+	subtaskNamingBox = new QCheckBox(tr("Name Files by Subtask"), settingsBox);
+	subtaskNamingBox->setToolTip(tr("\"<subid>\" becomes usable and \"<testid>\" counts within each subtask. "
+	                                "Otherwise the test points are numbered in generation order."));
+	auto *subtaskOptionsRow = new QWidget(settingsBox);
+	auto *subtaskOptionsLayout = new QHBoxLayout(subtaskOptionsRow);
+	subtaskOptionsLayout->setContentsMargins(0, 0, 0, 0);
+	subtaskOptionsLayout->addWidget(subtaskBox);
+	subtaskOptionsLayout->addSpacing(16);
+	subtaskOptionsLayout->addWidget(subtaskNamingBox);
+	subtaskOptionsLayout->addStretch();
+	form->addRow(QString(), subtaskOptionsRow);
 
 	inputSuffixEdit = new QLineEdit(QStringLiteral(".in"), settingsBox);
 	outputSuffixEdit = new QLineEdit(QStringLiteral(".ans"), settingsBox);
@@ -368,6 +371,19 @@ void DataWidget::buildUi() {
 	suffixLayout->addWidget(sampleSuffixEdit, 1);
 	suffixLayout->addStretch(2);
 	form->addRow(QString(), suffixRow);
+
+	noInputBox = new QCheckBox(tr("No input file needed"), settingsBox);
+	noInputBox->setToolTip(tr("Create an empty input file without running gen.cpp."));
+	noOutputBox = new QCheckBox(tr("No output file needed"), settingsBox);
+	noOutputBox->setToolTip(tr("Create an empty output file without compiling or running sol.cpp."));
+	auto *fileOptionsRow = new QWidget(settingsBox);
+	auto *fileOptionsLayout = new QHBoxLayout(fileOptionsRow);
+	fileOptionsLayout->setContentsMargins(0, 0, 0, 0);
+	fileOptionsLayout->addWidget(noInputBox);
+	fileOptionsLayout->addSpacing(16);
+	fileOptionsLayout->addWidget(noOutputBox);
+	fileOptionsLayout->addStretch();
+	form->addRow(QString(), fileOptionsRow);
 
 	overwriteBox = new QCheckBox(tr("Overwrite the existing test cases"), settingsBox);
 	overwriteBox->setChecked(true);
@@ -440,12 +456,13 @@ void DataWidget::buildUi() {
 	connect(taskList, &QListWidget::currentRowChanged, this, &DataWidget::taskSelectionChanged);
 	connect(subtaskBox, &QCheckBox::toggled, this, &DataWidget::updateParameterState);
 	connect(subtaskNamingBox, &QCheckBox::toggled, this, &DataWidget::updateParameterState);
-	connect(caseSpin, &QSpinBox::valueChanged, this, &DataWidget::updateParameterState);
+	connect(caseCountEdit, &QLineEdit::textChanged, this, &DataWidget::updateParameterState);
 	connect(sampleSpin, &QSpinBox::valueChanged, this, &DataWidget::updateParameterState);
-	connect(subtaskEdit, &QLineEdit::textChanged, this, &DataWidget::updateParameterState);
 	connect(patternEdit, &QLineEdit::textChanged, this, &DataWidget::updateParameterState);
 	connect(samplePatternEdit, &QLineEdit::textChanged, this, &DataWidget::updateParameterState);
 	connect(inputSuffixEdit, &QLineEdit::textChanged, this, &DataWidget::updateParameterState);
+	connect(noInputBox, &QCheckBox::toggled, this, &DataWidget::updateParameterState);
+	connect(noOutputBox, &QCheckBox::toggled, this, &DataWidget::updateParameterState);
 	connect(overwriteBox, &QCheckBox::toggled, this, [this](bool checked) {
 		if (checked && appendBox->isChecked()) {
 			const QSignalBlocker blocker(appendBox);
@@ -480,11 +497,17 @@ void DataWidget::retranslate() {
 	if (! generateButton)
 		return;
 
+	caseCountLabel->setText(tr("Test Point Count"));
+	sampleCountLabel->setText(tr("Sample Count"));
 	generateButton->setText(tr("Generate Data"));
 	openFolderButton->setText(tr("Open generator Folder"));
 	editGeneratorButton->setText(tr("Edit gen.cpp"));
 	editSolutionButton->setText(tr("Edit sol.cpp"));
 	regenerateButton->setText(tr("Regenerate Selected"));
+	noInputBox->setText(tr("No input file needed"));
+	noInputBox->setToolTip(tr("Create an empty input file without running gen.cpp."));
+	noOutputBox->setText(tr("No output file needed"));
+	noOutputBox->setToolTip(tr("Create an empty output file without compiling or running sol.cpp."));
 
 	if (resultTable)
 		resultTable->setHorizontalHeaderLabels(columnLabels());
@@ -569,15 +592,16 @@ void DataWidget::taskSelectionChanged() {
 }
 
 void DataWidget::updateParameterState() {
-	if (! subtaskEdit)
+	if (! caseCountEdit)
 		return;
 
 	{
 		const QSignalBlocker blocker(subtaskNamingBox);
 		const bool subtask = subtaskBox->isChecked();
-		caseSpin->setEnabled(! subtask);
-		subtaskEdit->setEnabled(subtask);
-		subtaskLabel->setEnabled(subtask);
+		caseCountEdit->setPlaceholderText(subtask ? QStringLiteral("5,5,5,10") : QStringLiteral("10"));
+		caseCountEdit->setToolTip(subtask
+		                              ? tr("Number of test points in each subtask, separated by commas.")
+		                              : QString());
 		subtaskNamingBox->setEnabled(subtask);
 
 		if (! subtask)
@@ -612,7 +636,9 @@ void DataWidget::rebuildResultTable(bool force) {
 	signature += QChar(0x1f) + options.namePattern + QChar(0x1f) + options.sampleNamePattern +
 	             QChar(0x1f) + options.inputSuffix + QChar(0x1f) + options.outputSuffix + QChar(0x1f) +
 	             options.sampleSuffix + QChar(0x1f) + (options.subtaskMode ? QChar('1') : QChar('0')) +
-	             (options.subtaskNaming ? QChar('1') : QChar('0'));
+	             (options.subtaskNaming ? QChar('1') : QChar('0')) +
+	             (options.noInputFile ? QChar('1') : QChar('0')) +
+	             (options.noOutputFile ? QChar('1') : QChar('0'));
 
 	for (const DataGenerator::PlannedTest &test : std::as_const(tests))
 		signature += QChar('\n') + test.fileName + (test.sample ? QChar('s') : QChar('t')) +
@@ -1015,8 +1041,14 @@ DataGenerator::Options DataWidget::uiOptions() const {
 	options.inputSuffix = inputSuffixEdit->text().trimmed();
 	options.outputSuffix = outputSuffixEdit->text().trimmed();
 	options.sampleSuffix = sampleSuffixEdit->text().trimmed();
+	options.noInputFile = noInputBox->isChecked();
+	options.noOutputFile = noOutputBox->isChecked();
 	options.subtaskMode = subtaskBox->isChecked();
-	options.caseCount = caseSpin->value();
+	bool caseCountOk = false;
+	const int caseCount = caseCountEdit->text().trimmed().toInt(&caseCountOk);
+
+	options.caseCount = caseCountOk ? caseCount : 0;
+
 	options.sampleCount = sampleSpin->value();
 	options.subtaskNaming = subtaskNamingBox->isChecked();
 
@@ -1027,13 +1059,15 @@ DataGenerator::Options DataWidget::uiOptions() const {
 	else
 		options.writeMode = DataGenerator::Options::WriteMode::None;
 
-	for (const QString &text : subtaskEdit->text().split(QRegularExpression(QStringLiteral("[\\s,]+")),
-	                                                    Qt::SkipEmptyParts)) {
-		bool ok = false;
-		const int count = text.toInt(&ok);
+	if (options.subtaskMode) {
+		for (const QString &text : caseCountEdit->text().split(
+		         QRegularExpression(QStringLiteral("[\\s,]+")), Qt::SkipEmptyParts)) {
+			bool ok = false;
+			const int count = text.toInt(&ok);
 
-		if (ok && count > 0)
-			options.subtaskCases.append(count);
+			if (ok && count > 0)
+				options.subtaskCases.append(count);
+		}
 	}
 
 	return options;
@@ -1047,14 +1081,16 @@ void DataWidget::loadConfigFor(Task *task) {
 
 	loadingConfig = true;
 	const QSignalBlocker patternBlocker(patternEdit);
+	const QSignalBlocker caseCountBlocker(caseCountEdit);
 	const QSignalBlocker samplePatternBlocker(samplePatternEdit);
 	const QSignalBlocker subtaskBlocker(subtaskBox);
-	const QSignalBlocker caseBlocker(caseSpin);
 	const QSignalBlocker namingBlocker(subtaskNamingBox);
 	const QSignalBlocker sampleBlocker(sampleSpin);
 	const QSignalBlocker inputBlocker(inputSuffixEdit);
 	const QSignalBlocker outputBlocker(outputSuffixEdit);
 	const QSignalBlocker suffixBlocker(sampleSuffixEdit);
+	const QSignalBlocker noInputBlocker(noInputBox);
+	const QSignalBlocker noOutputBlocker(noOutputBox);
 	const QSignalBlocker overwriteBlocker(overwriteBox);
 	const QSignalBlocker appendBlocker(appendBox);
 
@@ -1063,19 +1099,22 @@ void DataWidget::loadConfigFor(Task *task) {
 	inputSuffixEdit->setText(options.inputSuffix);
 	outputSuffixEdit->setText(options.outputSuffix);
 	sampleSuffixEdit->setText(options.sampleSuffix);
+	noInputBox->setChecked(options.noInputFile);
+	noOutputBox->setChecked(options.noOutputFile);
 	subtaskBox->setChecked(options.subtaskMode);
 	subtaskNamingBox->setChecked(options.subtaskNaming);
-	caseSpin->setValue(options.caseCount);
 	sampleSpin->setValue(options.sampleCount);
 	overwriteBox->setChecked(options.writeMode == DataGenerator::Options::WriteMode::Overwrite);
 	appendBox->setChecked(options.writeMode == DataGenerator::Options::WriteMode::Append);
 
 	QStringList counts;
 
-	for (int count : options.subtaskCases)
-		counts.append(QString::number(count));
+	if (options.subtaskMode)
+		for (int count : options.subtaskCases)
+			counts.append(QString::number(count));
 
-	subtaskEdit->setText(counts.join(QChar(',')));
+	caseCountEdit->setText(options.subtaskMode ? counts.join(QChar(','))
+	                                          : QString::number(options.caseCount));
 	loadingConfig = false;
 }
 
@@ -1104,37 +1143,49 @@ void DataWidget::saveConfig() {
 }
 
 bool DataWidget::collectOptions(Task *task, DataGenerator::Options *options, QString *error) {
-	Compiler *compiler = pickCompiler(settings);
-
-	if (! compiler) {
-		*error = tr("No C++ compiler is configured. Add one in Settings → Compilers first.");
-		return false;
-	}
-
-	const QStringList configurations = compiler->getCompilerArguments();
-
-	if (configurations.isEmpty()) {
-		*error = tr("The compiler \"%1\" has no configuration.").arg(compiler->getCompilerName());
-		return false;
-	}
-
-	int configuration = 0;
-	const QString wanted = task->getCompilerConfiguration(compiler->getCompilerName());
-
-	if (! wanted.isEmpty()) {
-		const int index = compiler->getConfigurationNames().indexOf(wanted);
-
-		if (index >= 0)
-			configuration = index;
-	}
-
 	*options = uiOptions();
 	options->taskDirectory = Settings::dataPath() + task->getDirectoryName();
-	options->compilerLocation = compiler->getCompilerLocation();
-	options->compilerArguments = configurations.at(configuration);
-	options->environment = compiler->getEnvironment();
 	options->compileTimeLimit = settings ? settings->getCompileTimeLimit() : 10000;
 	options->runTimeLimit = runTimeLimit;
+	options->interactionTask = task->getTaskType() == Task::Interaction;
+	if (options->interactionTask) {
+		const QString taskName = task->getDirectoryName();
+		if (!task->getInteractor().isEmpty())
+			options->interactorSource =
+			    Settings::dataPath() + Settings::graderFilePath(taskName, task->getInteractor());
+		options->interactorName = task->getInteractorName();
+		if (options->interactorName.isEmpty())
+			options->interactorName = QFileInfo(options->interactorSource).fileName();
+		if (!task->getGrader().isEmpty())
+			options->graderSource = Settings::dataPath() + Settings::graderFilePath(taskName, task->getGrader());
+	}
+
+	if (!options->noInputFile || !options->noOutputFile) {
+		Compiler *compiler = pickCompiler(settings, task);
+
+		if (! compiler) {
+			*error = tr("No C++ compiler is configured. Add one in Settings → Compilers first.");
+			return false;
+		}
+
+		const QStringList configurations = compiler->getCompilerArguments();
+		if (configurations.isEmpty()) {
+			*error = tr("The compiler \"%1\" has no configuration.").arg(compiler->getCompilerName());
+			return false;
+		}
+
+		int configuration = 0;
+		const QString wanted = task->getCompilerConfiguration(compiler->getCompilerName());
+		if (! wanted.isEmpty()) {
+			const int index = compiler->getConfigurationNames().indexOf(wanted);
+			if (index >= 0)
+				configuration = index;
+		}
+
+		options->compilerLocation = compiler->getCompilerLocation();
+		options->compilerArguments = configurations.at(configuration);
+		options->environment = compiler->getEnvironment();
+	}
 
 	if (options->taskDirectory.isEmpty()) {
 		*error = tr("No task selected.");
@@ -1147,7 +1198,7 @@ bool DataWidget::collectOptions(Task *task, DataGenerator::Options *options, QSt
 	}
 
 	if (options->subtaskMode) {
-		for (const QString &text : subtaskEdit->text().split(
+		for (const QString &text : caseCountEdit->text().split(
 		         QRegularExpression(QStringLiteral("[\\s,]+")), Qt::SkipEmptyParts)) {
 			bool ok = false;
 			const int count = text.toInt(&ok);
@@ -1162,6 +1213,9 @@ bool DataWidget::collectOptions(Task *task, DataGenerator::Options *options, QSt
 			*error = tr("Fill in the test points per subtask, e.g. \"5,5,4,6\".");
 			return false;
 		}
+	} else if (options->caseCount < 1 || options->caseCount > 1000) {
+		*error = tr("The number of test points must be an integer between 1 and 1000.");
+		return false;
 	}
 
 	QString planError;

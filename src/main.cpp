@@ -34,6 +34,7 @@
 #include <QDebug>
 #include <QDir>
 #include <QEventLoop>
+#include <QFile>
 #include <QFileInfo>
 #include <QHash>
 #include <QIcon>
@@ -53,40 +54,50 @@
 #include <QTemporaryDir>
 #include <QTextStream>
 #include <QTimer>
+#include <algorithm>
 #include <chrono>
 #include <utility>
 
 #define LEMON_MODULE_NAME "Main"
 
 namespace {
+	QString appLogDirectory;
+	std::shared_ptr<spdlog::sinks::sink> appFileSink;
+
 	void readProjectContext(const QString &dayFile, QString &projectTitle, QString &dayTitle) {
 		const QFileInfo dayInfo(dayFile);
-		const QString base = dayInfo.completeBaseName();
 		QStringList roots;
 		roots << dayInfo.absolutePath() << QFileInfo(dayInfo.absolutePath()).absolutePath();
 
 		for (const QString &root : roots) {
-			QFile file(QDir(root).absoluteFilePath(QStringLiteral("contest.conf")));
+			const QString relativeDayFile =
+			    QDir::cleanPath(QDir::fromNativeSeparators(QDir(root).relativeFilePath(dayFile)));
+			const QFileInfoList rootFiles = QDir(root).entryInfoList(QDir::Files, QDir::Name);
 
-			if (! file.open(QIODevice::ReadOnly))
-				continue;
+			for (const QFileInfo &projectFile : rootFiles) {
+				if (projectFile.suffix().compare(QStringLiteral("conf"), Qt::CaseInsensitive) != 0)
+					continue;
 
-			const DayProject project =
-			    DayProject::fromJson(QJsonDocument::fromJson(file.readAll()).object());
+				QFile file(projectFile.absoluteFilePath());
 
-			if (project.title.isEmpty() && project.days.isEmpty())
-				continue;
+				if (! file.open(QIODevice::ReadOnly))
+					continue;
 
-			projectTitle = project.title;
+				QJsonParseError error;
+				const QJsonObject object = QJsonDocument::fromJson(file.readAll(), &error).object();
+				if (error.error != QJsonParseError::NoError || ! DayProject::isProjectObject(object))
+					continue;
 
-			for (const DayEntry &entry : project.days) {
-				if (QFileInfo(entry.file).completeBaseName() == base) {
-					dayTitle = entry.title;
-					break;
+				const DayProject project = DayProject::fromJson(object);
+				for (const DayEntry &entry : project.days) {
+					const QString entryFile = QDir::cleanPath(QDir::fromNativeSeparators(entry.file));
+					if (entryFile.compare(relativeDayFile, Qt::CaseInsensitive) == 0) {
+						projectTitle = project.title;
+						dayTitle = entry.title;
+						return;
+					}
 				}
 			}
-
-			return;
 		}
 	}
 
@@ -102,23 +113,71 @@ namespace {
 	}
 }
 
+QString Lemon::base::enableAppFileLogging() {
+	if (! logger)
+		return QStringLiteral("Logger is not initialized.");
+
+	if (appFileSink)
+		return {};
+
+	try {
+		auto sink = std::make_shared<spdlog::sinks::daily_file_sink_mt>(
+		    (appLogDirectory + QDir::separator() + QStringLiteral("lemonlime-log.txt")).toStdString(), 0, 0,
+		    false, 30);
+		sink->set_level(spdlog::level::trace);
+		logger->sinks().push_back(sink);
+		appFileSink = std::move(sink);
+	} catch (const spdlog::spdlog_ex &error) {
+		return QString::fromLocal8Bit(error.what());
+	}
+
+	return {};
+}
+
+QStringList Lemon::base::clearAppLogFiles() {
+	if (logger && appFileSink) {
+		logger->flush();
+		auto &sinks = logger->sinks();
+		sinks.erase(std::remove_if(sinks.begin(), sinks.end(), [](const auto &sink) {
+			            return sink == appFileSink;
+		            }),
+		            sinks.end());
+		appFileSink.reset();
+	}
+
+	QStringList failures;
+	const QDir logDir(appLogDirectory);
+	const QFileInfoList logFiles = logDir.entryInfoList(QStringList{QStringLiteral("lemonlime-log*.txt")},
+	                                                   QDir::Files, QDir::Name);
+
+	for (const QFileInfo &logFile : logFiles) {
+		if (! QFile::remove(logFile.absoluteFilePath()))
+			failures.append(logFile.absoluteFilePath());
+	}
+
+	return failures;
+}
+
 void initLogger() {
 	auto console_sink = std::make_shared<spdlog::sinks::stdout_color_sink_mt>();
 	console_sink->set_level(spdlog::level::warn);
 	QDir logDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + QDir::separator() +
 	            "logs");
 	logDir.mkpath(".");
-	auto file_sink = std::make_shared<spdlog::sinks::daily_file_sink_mt>(
-	    (logDir.path() + QDir::separator() + "lemonlime-log.txt").toStdString(), 0, 0, false, 30);
-	file_sink->set_level(spdlog::level::trace);
+	appLogDirectory = logDir.path();
+	auto fileSink = std::make_shared<spdlog::sinks::daily_file_sink_mt>(
+	    (appLogDirectory + QDir::separator() + "lemonlime-log.txt").toStdString(), 0, 0, false, 30);
+	fileSink->set_level(spdlog::level::trace);
+	appFileSink = std::move(fileSink);
 	Lemon::base::logger =
-	    std::make_shared<spdlog::logger>(spdlog::logger("lemonlime", {console_sink, file_sink}));
+	    std::make_shared<spdlog::logger>(spdlog::logger("lemonlime", {console_sink, appFileSink}));
 	Lemon::base::logger->flush_on(spdlog::level::trace);
 	spdlog::flush_every(std::chrono::seconds(5));
 }
 
 int main(int argc, char *argv[]) {
 
+	QCoreApplication::setOrganizationName("LemonLime-ng");
 	QCoreApplication::setApplicationName("LemonLime-ng");
 
 	initLogger();

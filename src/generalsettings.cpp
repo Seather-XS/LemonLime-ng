@@ -63,6 +63,8 @@ GeneralSettings::GeneralSettings(QWidget *parent) : QWidget(parent), ui(new Ui::
 	        &GeneralSettings::onLanguageComboBoxChanged);
 	connect(ui->requireReturnZero, &QCheckBox::checkStateChanged, this,
 	        &GeneralSettings::requireReturnZeroChanged);
+	connect(ui->autoDeleteAppLogsAfterJudging, &QCheckBox::checkStateChanged, this,
+	        &GeneralSettings::autoDeleteAppLogsAfterJudgingChanged);
 }
 
 GeneralSettings::~GeneralSettings() { delete ui; }
@@ -82,6 +84,7 @@ void GeneralSettings::resetEditSettings(Settings *settings) {
 	ui->outputFileExtensions->setText(editSettings->getOutputFileExtensions().join(";"));
 	ui->languageComboBox->setCurrentText(editSettings->getUiLanguage());
 	ui->requireReturnZero->setChecked(editSettings->getRequireReturnZero());
+	ui->autoDeleteAppLogsAfterJudging->setChecked(editSettings->getAutoDeleteAppLogsAfterJudging());
 }
 
 void GeneralSettings::onLanguageComboBoxChanged(const QString &arg) { editSettings->setUiLanguage(arg); }
@@ -182,4 +185,8 @@ void GeneralSettings::outputFileExtensionsChanged(const QString &text) {
 
 void GeneralSettings::requireReturnZeroChanged(int state) {
 	editSettings->setRequireReturnZero(state == Qt::Checked);
+}
+
+void GeneralSettings::autoDeleteAppLogsAfterJudgingChanged(int state) {
+	editSettings->setAutoDeleteAppLogsAfterJudging(state == Qt::Checked);
 }

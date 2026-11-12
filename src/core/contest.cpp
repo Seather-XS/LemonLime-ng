@@ -162,6 +162,10 @@ auto Contest::getContestTitle() const -> const QString & { return contestTitle; 
 
 auto Contest::getRegionEnabled() const -> bool { return regionEnabled; }
 
+auto Contest::shouldAutoDeleteAppLogsAfterJudging() const -> bool {
+	return settings && settings->getAutoDeleteAppLogsAfterJudging();
+}
+
 auto Contest::getViolationCheck() const -> bool { return violationCheck; }
 
 auto Contest::isViolationCompilerSelected(const QString &compilerName) const -> bool {

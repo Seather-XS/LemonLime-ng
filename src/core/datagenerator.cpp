@@ -24,6 +24,8 @@
 #include <utility>
 
 namespace {
+	constexpr int prefixPatternDefaultsVersion = 1;
+
 	QString twoDigits(int value) { return QStringLiteral("%1").arg(value, 2, 10, QChar('0')); }
 
 	QString executableSuffix() {
@@ -226,11 +228,22 @@ bool DataGenerator::loadConfig(const QString &taskDirectory, Options *options) {
 	if (object.isEmpty())
 		return false;
 
-	if (object.contains(QStringLiteral("namePattern")))
+	const bool migratePrefixDefaults =
+	    object.value(QStringLiteral("prefixPatternDefaultsVersion")).toInt() < prefixPatternDefaultsVersion;
+
+	if (object.contains(QStringLiteral("namePattern"))) {
 		options->namePattern = object.value(QStringLiteral("namePattern")).toString();
 
-	if (object.contains(QStringLiteral("sampleNamePattern")))
+		if (migratePrefixDefaults && options->namePattern.trimmed().isEmpty())
+			options->namePattern = QStringLiteral("<name><testid>");
+	}
+
+	if (object.contains(QStringLiteral("sampleNamePattern"))) {
 		options->sampleNamePattern = object.value(QStringLiteral("sampleNamePattern")).toString();
+
+		if (migratePrefixDefaults && options->sampleNamePattern.trimmed().isEmpty())
+			options->sampleNamePattern = QStringLiteral("<name><testid>");
+	}
 
 	if (object.contains(QStringLiteral("inputSuffix")))
 		options->inputSuffix = object.value(QStringLiteral("inputSuffix")).toString();
@@ -240,6 +253,12 @@ bool DataGenerator::loadConfig(const QString &taskDirectory, Options *options) {
 
 	if (object.contains(QStringLiteral("sampleSuffix")))
 		options->sampleSuffix = object.value(QStringLiteral("sampleSuffix")).toString();
+
+	if (object.contains(QStringLiteral("noInputFile")))
+		options->noInputFile = object.value(QStringLiteral("noInputFile")).toBool();
+
+	if (object.contains(QStringLiteral("noOutputFile")))
+		options->noOutputFile = object.value(QStringLiteral("noOutputFile")).toBool();
 
 	if (object.contains(QStringLiteral("subtaskMode")))
 		options->subtaskMode = object.value(QStringLiteral("subtaskMode")).toBool();
@@ -288,9 +307,12 @@ bool DataGenerator::saveConfig(const QString &taskDirectory, const Options &opti
 	QJsonObject object;
 	object.insert(QStringLiteral("namePattern"), options.namePattern);
 	object.insert(QStringLiteral("sampleNamePattern"), options.sampleNamePattern);
+	object.insert(QStringLiteral("prefixPatternDefaultsVersion"), prefixPatternDefaultsVersion);
 	object.insert(QStringLiteral("inputSuffix"), options.inputSuffix);
 	object.insert(QStringLiteral("outputSuffix"), options.outputSuffix);
 	object.insert(QStringLiteral("sampleSuffix"), options.sampleSuffix);
+	object.insert(QStringLiteral("noInputFile"), options.noInputFile);
+	object.insert(QStringLiteral("noOutputFile"), options.noOutputFile);
 	object.insert(QStringLiteral("subtaskMode"), options.subtaskMode);
 	object.insert(QStringLiteral("subtaskNaming"), options.subtaskNaming);
 	object.insert(QStringLiteral("caseCount"), options.caseCount);
@@ -614,19 +636,27 @@ bool DataGenerator::run(const Options &options, Result *result) {
 	const QString genSource = findSource(generatorDir, QStringLiteral("gen"));
 	const QString solSource = findSource(generatorDir, QStringLiteral("sol"));
 
-	if (genSource.isEmpty() || solSource.isEmpty()) {
-		result->error = tr("Put gen.cpp (generator) and sol.cpp (model solution) into %1.")
+	if ((! options.noInputFile && genSource.isEmpty()) || (! options.noOutputFile && solSource.isEmpty())) {
+		result->error = tr("Put the required gen.cpp (generator) and sol.cpp (model solution) into %1.")
 		                    .arg(QDir::toNativeSeparators(generatorDir));
 		return false;
 	}
 
-	{
+	if (! options.noOutputFile) {
 		QFile solFile(solSource);
 
 		if (solFile.open(QIODevice::ReadOnly | QIODevice::Text) &&
 		    QString::fromUtf8(solFile.readAll()) == solutionTemplate()) {
 			result->error = tr("%1 is still the template. Write the model solution first.")
 			                    .arg(QFileInfo(solSource).fileName());
+			return false;
+		}
+
+		if (options.interactionTask &&
+		    (options.interactorSource.isEmpty() || !QFileInfo(options.interactorSource).isFile() ||
+		     options.interactorName.isEmpty() || options.graderSource.isEmpty() ||
+		     !QFileInfo(options.graderSource).isFile())) {
+			result->error = tr("Configure the interaction interactor and grader for this task before generating data.");
 			return false;
 		}
 	}
@@ -691,8 +721,33 @@ bool DataGenerator::run(const Options &options, Result *result) {
 
 	const QString sandboxDir = sandbox.path();
 
-	if (! compile(options, genSource, QStringLiteral("gen"), QStringLiteral("sol"), sandboxDir, &result->error) ||
-	    ! compile(options, solSource, QStringLiteral("sol"), QStringLiteral("gen"), sandboxDir, &result->error))
+	if (!options.noInputFile &&
+	    ! compile(options, genSource, QStringLiteral("gen"), QStringLiteral("sol"), sandboxDir, &result->error))
+		return false;
+
+	QString solutionCompileSource = solSource;
+	if (!options.noOutputFile && options.interactionTask) {
+		const QString interactionDirectory = sandboxDir + QStringLiteral("/interaction");
+		if (!QDir().mkpath(interactionDirectory)) {
+			result->error = tr("Cannot create %1.").arg(QDir::toNativeSeparators(interactionDirectory));
+			return false;
+		}
+
+		const QString solutionCopy =
+		    interactionDirectory + QStringLiteral("/sol.") + QFileInfo(solSource).suffix();
+		const QString interactorCopy = interactionDirectory + QChar('/') + options.interactorName;
+		const QString graderCopy = interactionDirectory + QStringLiteral("/__grader.cpp");
+		if (!QFile::copy(solSource, solutionCopy) || !QFile::copy(options.interactorSource, interactorCopy) ||
+		    !QFile::copy(options.graderSource, graderCopy)) {
+			result->error = tr("Cannot copy the interaction solution, interactor, or grader into the build folder.");
+			return false;
+		}
+		solutionCompileSource = solutionCopy;
+	}
+
+	if (!options.noOutputFile &&
+	    ! compile(options, solutionCompileSource, QStringLiteral("sol"), QStringLiteral("gen"), sandboxDir,
+	              &result->error))
 		return false;
 
 	QDir().mkpath(dataDir);
@@ -746,50 +801,72 @@ bool DataGenerator::run(const Options &options, Result *result) {
 
 		emit fileStarted(index, InputStage);
 
-		const ProcessOutcome generator = runProcess(
-		    genExecutable, {QString::number(test.subtask), QString::number(test.testId)}, sandboxDir,
-		    environment, options.runTimeLimit, {}, {});
-
-		if (! generator.started)
-			return fail(tr("Cannot start the generator: %1").arg(firstLines(generator.errorOutput)));
-
-		if (! firstLines(generator.errorOutput).isEmpty())
-			log(firstLines(generator.errorOutput));
-
-		if (! generator.finished)
-			return fail(tr("The generator did not finish in %1 s on %2.")
-			                .arg(options.runTimeLimit / 1000)
-			                .arg(inputName));
-
-		if (generator.exitCode != 0)
-			return fail(tr("The generator exited with code %1 on %2.")
-			                .arg(generator.exitCode)
-			                .arg(inputName));
-
-		if (generator.output.isEmpty())
-			return fail(tr("The generator wrote nothing to stdout on %1.").arg(inputName));
-
 		const QString inputPath = directory + QChar('/') + inputName;
-		QFile inputFile(inputPath);
+		if (options.noInputFile) {
+			QFile inputFile(inputPath);
+			if (!inputFile.open(QIODevice::WriteOnly))
+				return fail(tr("Cannot write %1.").arg(QDir::toNativeSeparators(inputPath)));
+			inputFile.close();
+			emit fileFinished(index, InputStage, true, tr("Created empty %1.").arg(inputName));
+		} else {
+			const ProcessOutcome generator = runProcess(
+			    genExecutable, {QString::number(test.subtask), QString::number(test.testId)}, sandboxDir,
+			    environment, options.runTimeLimit, {}, {});
 
-		if (! inputFile.open(QIODevice::WriteOnly) ||
-		    inputFile.write(generator.output) != static_cast<qint64>(generator.output.size()))
-			return fail(tr("Cannot write %1.").arg(QDir::toNativeSeparators(inputPath)));
+			if (! generator.started)
+				return fail(tr("Cannot start the generator: %1").arg(firstLines(generator.errorOutput)));
 
-		inputFile.close();
-		emit fileFinished(index, InputStage, true,
-		                  tr("Wrote %1 (%2 bytes).").arg(inputName).arg(generator.output.size()));
+			if (! firstLines(generator.errorOutput).isEmpty())
+				log(firstLines(generator.errorOutput));
+
+			if (! generator.finished)
+				return fail(tr("The generator did not finish in %1 s on %2.")
+				                .arg(options.runTimeLimit / 1000)
+				                .arg(inputName));
+
+			if (generator.exitCode != 0)
+				return fail(tr("The generator exited with code %1 on %2.")
+				                .arg(generator.exitCode)
+				                .arg(inputName));
+
+			if (generator.output.isEmpty())
+				return fail(tr("The generator wrote nothing to stdout on %1.").arg(inputName));
+
+			QFile inputFile(inputPath);
+			if (! inputFile.open(QIODevice::WriteOnly) ||
+			    inputFile.write(generator.output) != static_cast<qint64>(generator.output.size()))
+				return fail(tr("Cannot write %1.").arg(QDir::toNativeSeparators(inputPath)));
+
+			inputFile.close();
+			emit fileFinished(index, InputStage, true,
+			                  tr("Wrote %1 (%2 bytes).").arg(inputName).arg(generator.output.size()));
+		}
 
 		stage = OutputStage;
 		emit fileStarted(index, OutputStage);
+		const QString outputPath = directory + QChar('/') + outputName;
+		if (options.noOutputFile) {
+			QFile outputFile(outputPath);
+			if (!outputFile.open(QIODevice::WriteOnly))
+				return fail(tr("Cannot write %1.").arg(QDir::toNativeSeparators(outputPath)));
+			outputFile.close();
+			emit fileFinished(index, OutputStage, true, tr("Created empty %1.").arg(outputName));
+			if (test.sample)
+				result->sampleAnswers.append(outputName);
+			else {
+				groups[test.groupIndex].inputs.append(inputName);
+				groups[test.groupIndex].outputs.append(outputName);
+			}
+			continue;
+		}
+
 		setStatus(tr("Running the model solution on %1 (%2) ...").arg(inputName, progress));
 
 		QElapsedTimer timer;
 		timer.start();
 
 		const ProcessOutcome solution =
-		    runProcess(solExecutable, {}, sandboxDir, environment, options.runTimeLimit, inputPath,
-		               directory + QChar('/') + outputName);
+		    runProcess(solExecutable, {}, sandboxDir, environment, options.runTimeLimit, inputPath, outputPath);
 
 		if (! solution.started || ! solution.finished || solution.exitCode != 0)
 			return fail(tr("The model solution failed on %1: %2")

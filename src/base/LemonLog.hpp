@@ -10,6 +10,7 @@
 
 #include <QPair>
 #include <QString>
+#include <QStringList>
 #include <QTextStream>
 #include <iostream>
 #include <base/LemonBaseApplication.hpp>
@@ -42,6 +43,9 @@ Q_DECLARE_METATYPE(const char *)
 
 namespace Lemon::base {
 	inline std::shared_ptr<spdlog::logger> logger;
+
+	QString enableAppFileLogging();
+	QStringList clearAppLogFiles();
 
 	template <LemonLogType t, typename... T> inline void log_concat(T... v) {
 		QString tempBuffer;

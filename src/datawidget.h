@@ -86,16 +86,18 @@ class DataWidget : public QWidget {
 
 	QListWidget *taskList{};
 	QLineEdit *patternEdit{};
+	QLineEdit *caseCountEdit{};
 	QLineEdit *samplePatternEdit{};
 	QCheckBox *subtaskBox{};
-	QSpinBox *caseSpin{};
-	QLabel *subtaskLabel{};
-	QLineEdit *subtaskEdit{};
+	QLabel *caseCountLabel{};
+	QLabel *sampleCountLabel{};
 	QCheckBox *subtaskNamingBox{};
 	QSpinBox *sampleSpin{};
 	QLineEdit *inputSuffixEdit{};
 	QLineEdit *outputSuffixEdit{};
 	QLineEdit *sampleSuffixEdit{};
+	QCheckBox *noInputBox{};
+	QCheckBox *noOutputBox{};
 	QCheckBox *overwriteBox{};
 	QCheckBox *appendBox{};
 	QPushButton *generateButton{};

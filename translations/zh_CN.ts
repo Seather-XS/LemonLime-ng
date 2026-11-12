@@ -2213,6 +2213,11 @@ Depends: </source>
         <source>Maximum Judging Thread</source>
         <translation>最大评测线程数</translation>
     </message>
+    <message>
+        <location filename="../src/forms/generalsettings.ui" line="813"/>
+        <source>Delete AppData logs after judging contestant code</source>
+        <translation>测试选手代码后自动删除 AppData 日志</translation>
+    </message>
 </context>
 <context>
     <name>JudgingDialog</name>
@@ -2430,6 +2435,22 @@ Depends: </source>
         <location filename="../src/judgingdialog.cpp" line="236"/>
         <source>Contestant %3 Test case %1.%2: </source>
         <translation>选手 %3 测试点 %1.%2: </translation>
+    </message>
+    <message>
+        <location filename="../src/judgingdialog.cpp" line="74"/>
+        <source>Unable to enable AppData logging: %1</source>
+        <translation>无法启用 AppData 日志记录：%1</translation>
+    </message>
+    <message>
+        <location filename="../src/judgingdialog.cpp" line="85"/>
+        <source>Failed to delete AppData log files: %1</source>
+        <translation>无法删除以下 AppData 日志文件：%1</translation>
+    </message>
+    <message>
+        <location filename="../src/judgingdialog.cpp" line="75"/>
+        <location filename="../src/judgingdialog.cpp" line="85"/>
+        <source>Warning</source>
+        <translation>警告</translation>
     </message>
 </context>
 <context>
@@ -3179,6 +3200,11 @@ Depends: </source>
         <translation>无法创建比赛目录</translation>
     </message>
     <message>
+        <location filename="../src/lemon.cpp"/>
+        <source>The saving name cannot contain path separators.</source>
+        <translation>保存文件名不能包含路径分隔符。</translation>
+    </message>
+    <message>
         <location filename="../src/lemon.cpp" line="1302"/>
         <source>No task found</source>
         <translation>找不到任何试题</translation>
@@ -3239,6 +3265,11 @@ Depends: </source>
         <location filename="../src/lemon.cpp" line="1618"/>
         <source>New Contest Day</source>
         <translation>新建比赛日</translation>
+    </message>
+    <message>
+        <location filename="../src/lemon.cpp"/>
+        <source>New Contest</source>
+        <translation>新建比赛</translation>
     </message>
     <message>
         <location filename="../src/lemon.cpp" line="1497"/>
@@ -4935,8 +4966,23 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location filename="../src/core/datagenerator.cpp"/>
-        <source>Put gen.cpp (generator) and sol.cpp (model solution) into %1.</source>
-        <translation>请把 gen.cpp（生成器）与 sol.cpp（标程）放进 %1。</translation>
+        <source>Put the required gen.cpp (generator) and sol.cpp (model solution) into %1.</source>
+        <translation>请把需要的 gen.cpp（生成器）与 sol.cpp（标程）放进 %1。</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>Configure the interaction interactor and grader for this task before generating data.</source>
+        <translation>生成数据前，请先在试题设置中配置交互题的 interactor 和 grader。</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>Cannot copy the interaction solution, interactor, or grader into the build folder.</source>
+        <translation>无法将交互题标程、interactor 或 grader 复制到编译目录。</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>Created empty %1.</source>
+        <translation>已创建空文件 %1。</translation>
     </message>
     <message>
         <location filename="../src/core/datagenerator.cpp"/>
@@ -5133,6 +5179,11 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>
+        <source>Test Point Count</source>
+        <translation>测试点数量</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
         <source>Test Points per Subtask</source>
         <translation>子任务测试点数目</translation>
     </message>
@@ -5153,6 +5204,11 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>
+        <source>Sample Count</source>
+        <translation>样例数量</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
         <source>Samples are generated with sub_id -1 and written to down/.</source>
         <translation>样例生成时 sub_id 固定为 -1，文件写到 down/。</translation>
     </message>
@@ -5170,6 +5226,26 @@ p, li { white-space: pre-wrap; }
         <location filename="../src/datawidget.cpp"/>
         <source>Sample Output Suffix</source>
         <translation>样例输出后缀</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>No input file needed</source>
+        <translation>不需要输入文件</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Create an empty input file without running gen.cpp.</source>
+        <translation>创建空输入文件，不运行 gen.cpp。</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>No output file needed</source>
+        <translation>不需要输出文件</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Create an empty output file without compiling or running sol.cpp.</source>
+        <translation>创建空输出文件，不编译或运行 sol.cpp。</translation>
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>
@@ -5380,6 +5456,11 @@ p, li { white-space: pre-wrap; }
         <location filename="../src/datawidget.cpp"/>
         <source>Fill in the test points per subtask, e.g. "5,5,4,6".</source>
         <translation>请填写各子任务测试点数量，例如 "5,5,4,6"。</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>The number of test points must be an integer between 1 and 1000.</source>
+        <translation>测试点数量必须是 1 到 1000 之间的整数。</translation>
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>

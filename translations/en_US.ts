@@ -2190,6 +2190,11 @@ Depends: </source>
         <source>Maximum Judging Thread</source>
         <translation></translation>
     </message>
+    <message>
+        <location filename="../src/forms/generalsettings.ui" line="813"/>
+        <source>Delete AppData logs after judging contestant code</source>
+        <translation>Delete AppData logs after judging contestant code</translation>
+    </message>
 </context>
 <context>
     <name>JudgingDialog</name>
@@ -2403,6 +2408,22 @@ Depends: </source>
         <location filename="../src/judgingdialog.cpp" line="236"/>
         <source>Contestant %3 Test case %1.%2: </source>
         <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/judgingdialog.cpp" line="74"/>
+        <source>Unable to enable AppData logging: %1</source>
+        <translation>Unable to enable AppData logging: %1</translation>
+    </message>
+    <message>
+        <location filename="../src/judgingdialog.cpp" line="85"/>
+        <source>Failed to delete AppData log files: %1</source>
+        <translation>Failed to delete AppData log files: %1</translation>
+    </message>
+    <message>
+        <location filename="../src/judgingdialog.cpp" line="75"/>
+        <location filename="../src/judgingdialog.cpp" line="85"/>
+        <source>Warning</source>
+        <translation>Warning</translation>
     </message>
 </context>
 <context>
@@ -3214,9 +3235,19 @@ Depends: </source>
         <translation>New Contest Day</translation>
     </message>
     <message>
+        <location filename="../src/lemon.cpp"/>
+        <source>New Contest</source>
+        <translation>New Contest</translation>
+    </message>
+    <message>
         <location filename="../src/lemon.cpp" line="1497"/>
         <source>The folder name cannot contain path separators.</source>
         <translation>The folder name cannot contain path separators.</translation>
+    </message>
+    <message>
+        <location filename="../src/lemon.cpp"/>
+        <source>The saving name cannot contain path separators.</source>
+        <translation>The saving name cannot contain path separators.</translation>
     </message>
     <message>
         <location filename="../src/lemon.cpp" line="1507"/>
@@ -4899,8 +4930,23 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location filename="../src/core/datagenerator.cpp"/>
-        <source>Put gen.cpp (generator) and sol.cpp (model solution) into %1.</source>
-        <translation>Put gen.cpp (generator) and sol.cpp (model solution) into %1.</translation>
+        <source>Put the required gen.cpp (generator) and sol.cpp (model solution) into %1.</source>
+        <translation>Put the required gen.cpp (generator) and sol.cpp (model solution) into %1.</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>Configure the interaction interactor and grader for this task before generating data.</source>
+        <translation>Configure the interaction interactor and grader for this task before generating data.</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>Cannot copy the interaction solution, interactor, or grader into the build folder.</source>
+        <translation>Cannot copy the interaction solution, interactor, or grader into the build folder.</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>Created empty %1.</source>
+        <translation>Created empty %1.</translation>
     </message>
     <message>
         <location filename="../src/core/datagenerator.cpp"/>
@@ -5097,6 +5143,11 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>
+        <source>Test Point Count</source>
+        <translation>Test Point Count</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
         <source>Test Points per Subtask</source>
         <translation>Test Points per Subtask</translation>
     </message>
@@ -5117,6 +5168,11 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>
+        <source>Sample Count</source>
+        <translation>Sample Count</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
         <source>Samples are generated with sub_id -1 and written to down/.</source>
         <translation>Samples are generated with sub_id -1 and written to down/.</translation>
     </message>
@@ -5134,6 +5190,26 @@ p, li { white-space: pre-wrap; }
         <location filename="../src/datawidget.cpp"/>
         <source>Sample Output Suffix</source>
         <translation>Sample Output Suffix</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>No input file needed</source>
+        <translation>No input file needed</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Create an empty input file without running gen.cpp.</source>
+        <translation>Create an empty input file without running gen.cpp.</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>No output file needed</source>
+        <translation>No output file needed</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Create an empty output file without compiling or running sol.cpp.</source>
+        <translation>Create an empty output file without compiling or running sol.cpp.</translation>
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>
@@ -5344,6 +5420,11 @@ p, li { white-space: pre-wrap; }
         <location filename="../src/datawidget.cpp"/>
         <source>Fill in the test points per subtask, e.g. "5,5,4,6".</source>
         <translation>Fill in the test points per subtask, e.g. "5,5,4,6".</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>The number of test points must be an integer between 1 and 1000.</source>
+        <translation>The number of test points must be an integer between 1 and 1000.</translation>
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>

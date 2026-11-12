@@ -131,7 +131,7 @@ LemonLime::LemonLime(QWidget *parent) : QMainWindow(parent), ui(new Ui::LemonLim
 	ui->menuDays->setEnabled(false);
 	connect(ui->exitAction, &QAction::triggered, this, &LemonLime::close);
 
-	QSettings settings("LemonLime", "lemon");
+	QSettings settings;
 	QSize _size = settings.value("WindowSize", size()).toSize();
 	resize(_size);
 
@@ -163,7 +163,7 @@ void LemonLime::closeEvent(QCloseEvent *) {
 		saveContest(curFile);
 
 	settings->saveSettings();
-	QSettings settings("LemonLime", "lemon");
+	QSettings settings;
 	settings.setValue("WindowSize", size());
 }
 
@@ -376,8 +376,8 @@ void LemonLime::cleanupButtonClicked() {
 	QString text;
 	text += tr("Are you sure to Clean up Files?") + "<br>";
 	QMessageBox::StandardButton res =
-	    QMessageBox::warning(this, tr("Clean up Files"), text,
-	                         QMessageBox::Yes | QMessageBox::No | QMessageBox::Abort, QMessageBox::No);
+	    QMessageBox::warning(this, tr("Clean up Files"), text, QMessageBox::Yes | QMessageBox::No,
+	                         QMessageBox::No);
 
 	if (res == QMessageBox::Yes) {
 		const bool organizeStructure =
@@ -397,13 +397,7 @@ void LemonLime::cleanupButtonClicked() {
 		backupFolder = backupFolder.arg(backupNum);
 		text = tr("Making backup files to dir <br> `%1'?").arg(backupFolder) + "<br>";
 		QMessageBox::StandardButton doBackup = QMessageBox::information(
-		    this, tr("Clean up Files"), text, QMessageBox::Yes | QMessageBox::No | QMessageBox::Abort,
-		    QMessageBox::Yes);
-
-		if (doBackup == QMessageBox::Abort) {
-			QMessageBox::information(this, tr("Clean up Files"), tr("Aborted."));
-			return;
-		}
+		    this, tr("Clean up Files"), text, QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
 
 		if (doBackup == QMessageBox::Yes) {
 			QDir bkLoca;
@@ -762,13 +756,6 @@ void LemonLime::loadContest(const QString &filePath) {
 		return;
 	}
 
-	if (QFileInfo(filePath).fileName().compare(QStringLiteral("contest.conf"), Qt::CaseInsensitive) == 0) {
-		LOG("Refused to load a broken project file:", filePath);
-		QMessageBox::warning(this, tr("Error"),
-		                     tr("File %1 is broken").arg(QFileInfo(filePath).fileName()), QMessageBox::Close);
-		return;
-	}
-
 	curProject = DayProject();
 	projectFile.clear();
 	curDayIndex = 0;
@@ -1001,7 +988,16 @@ void LemonLime::loadDay(const QString &filePath) {
 }
 
 void LemonLime::newContest(const QString &title, const QString &savingName, const QString &path) {
-	Q_UNUSED(savingName)
+	QString projectFileName = savingName.trimmed();
+	if (projectFileName.isEmpty() || projectFileName.contains(QLatin1Char('/')) ||
+	    projectFileName.contains(QLatin1Char('\\'))) {
+		QMessageBox::warning(this, tr("New Contest"), tr("The saving name cannot contain path separators."),
+		                     QMessageBox::Close);
+		return;
+	}
+
+	if (! projectFileName.endsWith(QStringLiteral(".conf"), Qt::CaseInsensitive))
+		projectFileName += QStringLiteral(".conf");
 
 	if (! QDir(path).exists() && ! QDir().mkpath(path)) {
 		QMessageBox::warning(this, tr("Error"), tr("Cannot make contest path"), QMessageBox::Close);
@@ -1013,7 +1009,7 @@ void LemonLime::newContest(const QString &title, const QString &savingName, cons
 
 	curProject = DayProject();
 	curProject.title = title;
-	projectFile = QDir(path).absoluteFilePath(QStringLiteral("contest.conf"));
+	projectFile = QDir(path).absoluteFilePath(projectFileName);
 	curDayIndex = -1;
 	saveProjectFile();
 
