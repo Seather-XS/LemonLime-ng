@@ -1558,8 +1558,16 @@ void LemonLime::refreshDayMenu() {
 	ui->menuDays->clear();
 	dayActions.clear();
 
-	if (projectFile.isEmpty() || curProject.days.isEmpty()) {
+	if (projectFile.isEmpty()) {
 		ui->menuDays->setEnabled(false);
+		return;
+	}
+
+	if (curProject.days.isEmpty()) {
+		ui->menuDays->setEnabled(false);
+		ui->actionNewDay->setEnabled(true);
+		ui->openFolderAction->setEnabled(true);
+		ui->actionRenameProject->setEnabled(true);
 		return;
 	}
 
@@ -1610,6 +1618,13 @@ bool LemonLime::createDay(const QString &title, const QString &fileName) {
 		}
 	}
 
+	if (QFileInfo::exists(dayDir)) {
+		QMessageBox::warning(this, tr("New Contest Day"),
+		                     tr("The folder already exists. Remove it or choose another folder."),
+		                     QMessageBox::Close);
+		return false;
+	}
+
 	if (! QDir().mkpath(dayDir)) {
 		QMessageBox::warning(this, tr("Error"), tr("Cannot make contest path"), QMessageBox::Close);
 		return false;
@@ -1621,19 +1636,24 @@ bool LemonLime::createDay(const QString &title, const QString &fileName) {
 	DayEntry entry;
 	entry.title = title;
 	entry.file = fileName + QStringLiteral("/") + fileName + QStringLiteral(".conf");
+	if (! QDir::setCurrent(dayDir)) {
+		QMessageBox::warning(this, tr("Error"),
+		                     tr("Cannot switch to contest folder %1").arg(dayDir), QMessageBox::Close);
+		return false;
+	}
+
 	curProject.days.append(entry);
 	saveProjectFile();
 	curDayIndex = curProject.days.size() - 1;
 
 	{
-		QDir::setCurrent(dayDir);
 		QDir().mkdir(Settings::dataPath());
 		QDir().mkdir(Settings::sourcePath());
 		auto *blank = new Contest(this);
 		blank->setSettings(settings);
 		blank->setContestTitle(title);
 		curContest = blank;
-		curFile = QDir::current().absoluteFilePath(fileName + QStringLiteral(".conf"));
+		curFile = root.absoluteFilePath(entry.file);
 		saveContest(curFile);
 		curContest = nullptr;
 		delete blank;
@@ -1656,8 +1676,10 @@ bool LemonLime::chooseDay(bool preferNew) {
 
 		preferNew = false;
 
-		if (dialog.exec() != QDialog::Accepted)
+		if (dialog.exec() != QDialog::Accepted) {
+			refreshDayMenu();
 			return false;
+		}
 
 		if (dialog.isDeleteRequested()) {
 			deleteDayAt(dialog.getSelectedIndex());
@@ -1679,16 +1701,45 @@ void LemonLime::deleteDayAt(int index, bool deleteFiles) {
 	const DayEntry entry = curProject.days.at(index);
 	const QDir root(QFileInfo(projectFile).absolutePath());
 	const QString dayDir = root.absoluteFilePath(QFileInfo(entry.file).path());
-	const bool wasCurrent = (index == curDayIndex);
+	const QString normalizedDayDir =
+	    QDir::fromNativeSeparators(QDir::cleanPath(QFileInfo(dayDir).absoluteFilePath()));
+	const QString currentDir = QDir::fromNativeSeparators(QDir::cleanPath(QDir::currentPath()));
+	const QString dayDirPrefix = normalizedDayDir.endsWith(QLatin1Char('/'))
+	                                 ? normalizedDayDir
+	                                 : normalizedDayDir + QLatin1Char('/');
+#ifdef Q_OS_WIN
+	const Qt::CaseSensitivity pathCase = Qt::CaseInsensitive;
+#else
+	const Qt::CaseSensitivity pathCase = Qt::CaseSensitive;
+#endif
+	const bool workingInDayDir = currentDir.compare(normalizedDayDir, pathCase) == 0 ||
+	                             currentDir.startsWith(dayDirPrefix, pathCase);
+	const bool wasCurrent = index == curDayIndex || workingInDayDir;
 
 	if (curContest && wasCurrent)
 		closeAction();
 
+	if (wasCurrent && ! QDir::setCurrent(root.absolutePath())) {
+		QMessageBox::warning(this, tr("Error"),
+		                     tr("Cannot switch to contest folder %1").arg(root.absolutePath()),
+		                     QMessageBox::Close);
+		openDay(index);
+		return;
+	}
+
 	if (deleteFiles) {
 		QDir dir(dayDir);
 
-		if (dir.exists() && QDir::cleanPath(dayDir) != QDir::cleanPath(root.absolutePath()))
-			dir.removeRecursively();
+		if (dir.exists() && QDir::cleanPath(dayDir) != QDir::cleanPath(root.absolutePath()) &&
+		    ! dir.removeRecursively()) {
+			QMessageBox::warning(this, tr("Error"),
+			                     tr("Cannot remove contest day folder %1").arg(dayDir), QMessageBox::Close);
+
+			if (wasCurrent)
+				openDay(index);
+
+			return;
+		}
 	}
 
 	curProject.days.removeAt(index);
@@ -1696,6 +1747,7 @@ void LemonLime::deleteDayAt(int index, bool deleteFiles) {
 
 	if (curProject.days.isEmpty()) {
 		curDayIndex = -1;
+		curFile.clear();
 		refreshDayMenu();
 		return;
 	}
@@ -1738,6 +1790,9 @@ void LemonLime::removeDay() {
 		return;
 
 	deleteDayAt(curDayIndex, ret == QMessageBox::Yes);
+
+	if (curProject.days.isEmpty())
+		chooseDay(true);
 }
 
 void LemonLime::renameProject() {

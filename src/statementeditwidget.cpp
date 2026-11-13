@@ -13,6 +13,7 @@
 #include "markdownhighlighter.h"
 #include "pdfpreview.h"
 #include <QApplication>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDesktopServices>
 #include <QDir>
@@ -50,6 +51,8 @@ title: "题面标题"
 subtitle: ""
 day: ""
 date: ""
+show_subtitle_in_header: "false"
+code_font: "Fira Mono"
 ---
 
 <!-- SECTION: overview_table -->
@@ -64,7 +67,8 @@ date: ""
 <!-- SECTION: notice -->
 <!-- END: notice -->
 
-# 题目（problem）
+<!-- PROBLEM -->
+<!-- PROBLEM-TITLE: {"english":"problem","title":"题目"} -->
 
 <!-- PROINFO: Standard Input | Standard Output | 1000 ms | 512 MiB -->
 
@@ -243,7 +247,7 @@ void StatementEditWidget::buildUi() {
 	toolBar->addWidget(new QLabel(tr("Template:"), this));
 	templateBox = new QComboBox(this);
 	templateBox->addItems(StatementBuilder::templateNames());
-	templateBox->setCurrentText(QStringLiteral("noi new"));
+	templateBox->setCurrentText(QStringLiteral("noi"));
 	toolBar->addWidget(templateBox);
 	toolBar->addStretch();
 	importButton = new QPushButton(tr("Import"), this);
@@ -299,7 +303,14 @@ void StatementEditWidget::buildUi() {
 		form->addRow(label, edit);
 	}
 
+	codeFontLabel = new QLabel(metaPage);
+	codeFontCombo = new QComboBox(metaPage);
+	codeFontCombo->addItem(QStringLiteral("Consolas"), QStringLiteral("Consolas"));
+	codeFontCombo->addItem(QStringLiteral("Fira Mono"), QStringLiteral("Fira Mono"));
+	form->addRow(codeFontLabel, codeFontCombo);
 	metaLayout->addLayout(form);
+	subtitleHeaderBox = new QCheckBox(tr("Show subtitle in page header"), metaPage);
+	metaLayout->addWidget(subtitleHeaderBox);
 	metaLayout->addStretch();
 	stack->addWidget(metaPage);
 	stack->addWidget(editor);
@@ -394,6 +405,23 @@ void StatementEditWidget::buildUi() {
 	for (auto *edit : metaEdits)
 		connect(edit, &QLineEdit::textChanged, this, &StatementEditWidget::metaChanged);
 
+	connect(subtitleHeaderBox, &QCheckBox::toggled, this, [this](bool checked) {
+		if (loading)
+			return;
+
+		document.setMetadata(QStringLiteral("show_subtitle_in_header"),
+		                     checked ? QStringLiteral("true") : QStringLiteral("false"));
+		setDirty(true);
+	});
+
+	connect(codeFontCombo, &QComboBox::currentTextChanged, this, [this](const QString &font) {
+		if (loading)
+			return;
+
+		document.setMetadata(QStringLiteral("code_font"), font);
+		setDirty(true);
+	});
+
 	for (auto *edit : proinfoEdits)
 		connect(edit, &QLineEdit::textChanged, this, &StatementEditWidget::proinfoChanged);
 
@@ -431,6 +459,8 @@ void StatementEditWidget::retranslate() {
 	exportButton->setToolTip(tr("Compile the statement PDF with pandoc + xelatex, then open it."));
 	pdfNameEdit->setToolTip(tr("File name of the exported PDF (no extension). Placeholders: <day> = contest day file "
 	                           "name, <title-day> = contest day title, <title> = contest title."));
+	subtitleHeaderBox->setText(tr("Show subtitle in page header"));
+	codeFontLabel->setText(tr("Code font"));
 	refreshPdfNamePreview();
 }
 
@@ -554,6 +584,16 @@ void StatementEditWidget::refreshEditor() {
 
 		for (int i = 0; i < metaEdits.size() && i < keys.size(); i++)
 			metaEdits[i]->setText(document.metadata(keys.at(i)));
+
+		int codeFontIndex = codeFontCombo->findData(document.metadata(QStringLiteral("code_font")));
+
+		if (codeFontIndex < 0)
+			codeFontIndex = codeFontCombo->findData(QStringLiteral("Fira Mono"));
+
+		codeFontCombo->setCurrentIndex(codeFontIndex);
+		subtitleHeaderBox->setChecked(
+		    document.metadata(QStringLiteral("show_subtitle_in_header")).compare(QStringLiteral("true"),
+		                                                                         Qt::CaseInsensitive) == 0);
 	} else if (currentSlot.startsWith(QStringLiteral("section:"))) {
 		editor->setPlainText(document.sectionBody(currentSectionName()));
 	} else if (isProblem) {
@@ -795,7 +835,7 @@ void StatementEditWidget::applyNoiSectionDefaults() {
 		document.setSectionBody(it.key(), it.value());
 
 	setDirty(true);
-	setStatus(tr("Filled the default sections for the noi / noi new template."));
+	setStatus(tr("Filled the default sections for the noi template."));
 }
 
 void StatementEditWidget::templateChanged() {

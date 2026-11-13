@@ -3282,6 +3282,21 @@ Depends: </source>
         <translation>已经存在使用这个文件夹的比赛日。</translation>
     </message>
     <message>
+        <location filename="../src/lemon.cpp"/>
+        <source>The folder already exists. Remove it or choose another folder.</source>
+        <translation>该文件夹已存在。请先删除它或选择其他文件夹。</translation>
+    </message>
+    <message>
+        <location filename="../src/lemon.cpp"/>
+        <source>Cannot switch to contest folder %1</source>
+        <translation>无法切换到比赛文件夹 %1</translation>
+    </message>
+    <message>
+        <location filename="../src/lemon.cpp"/>
+        <source>Cannot remove contest day folder %1</source>
+        <translation>无法删除比赛日文件夹 %1</translation>
+    </message>
+    <message>
         <location filename="../src/lemon.cpp" line="1618"/>
         <source>Please create or open a contest first</source>
         <translation>请先新建或打开一个比赛</translation>
@@ -4052,6 +4067,15 @@ No: remove it from the contest only.</source>
         <translation>日期</translation>
     </message>
     <message>
+        <location filename="../src/statementeditwidget.cpp" line="306"/>
+        <source>Show subtitle in page header</source>
+        <translation>页眉显示副标题</translation>
+    </message>
+    <message>
+        <source>Code font</source>
+        <translation>代码字体</translation>
+    </message>
+    <message>
         <location filename="../src/statementeditwidget.cpp" line="312"/>
         <source>Problem Title</source>
         <translation>试题标题</translation>
@@ -4108,8 +4132,8 @@ No: remove it from the contest only.</source>
     </message>
     <message>
         <location filename="../src/statementeditwidget.cpp" line="728"/>
-        <source>Filled the default sections for the noi / noi new template.</source>
-        <translation>已按 noi / noi new 模板填入默认区段内容。</translation>
+        <source>Filled the default sections for the noi template.</source>
+        <translation>已按 noi 模板填入默认区段内容。</translation>
     </message>
     <message>
         <location filename="../src/statementeditwidget.cpp" line="749"/>
@@ -4991,6 +5015,11 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location filename="../src/core/datagenerator.cpp"/>
+        <source>Generation cancelled.</source>
+        <translation>生成已终止。</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
         <source>No C++ compiler is configured. Add one in Settings → Compilers first.</source>
         <translation>还没有配置 C++ 编译器。请先在「设置 → 编译器」里添加一个。</translation>
     </message>
@@ -5038,6 +5067,16 @@ p, li { white-space: pre-wrap; }
         <location filename="../src/core/datagenerator.cpp"/>
         <source>The model solution failed on %1: %2</source>
         <translation>标程在 %1 上失败：%2</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>The model solution did not finish in %1 s on %2.</source>
+        <translation>标程在 %1 秒内没有结束（%2）。</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>Run Time Error (exit code %1)</source>
+        <translation>运行错误（退出码 %1）</translation>
     </message>
     <message>
         <location filename="../src/core/datagenerator.cpp"/>
@@ -5169,8 +5208,8 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>
-        <source>One test point per subtask; a later subtask only scores when the earlier ones pass.</source>
-        <translation>每个子任务一个测试点；后面的子任务要在前面的子任务通过后才计分。</translation>
+        <source>One test point per subtask; each subtask is scored independently.</source>
+        <translation>每个子任务一个测试点；各子任务独立计分。</translation>
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>
@@ -5249,8 +5288,38 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>
+        <source>Do not check TLE/MLE</source>
+        <translation>不检测 TLE/MLE</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Run sol.cpp without the task time and memory limits. Runtime errors are still treated as exceptions, and the 120-second generation safety timeout still applies.</source>
+        <translation>运行 sol.cpp 时不应用本题时限和内存限制。仍会将运行错误视为异常；为避免进程卡住，仍受 120 秒生成安全上限约束。</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
         <source>Generate Data</source>
         <translation>生成数据</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Terminate Generation</source>
+        <translation>终止生成</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Terminate the current generation process.</source>
+        <translation>终止当前生成进程。</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Cancelling generation...</source>
+        <translation>正在终止生成……</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Generation cancelled.</source>
+        <translation>生成已终止。</translation>
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>

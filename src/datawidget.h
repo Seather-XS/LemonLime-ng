@@ -43,6 +43,7 @@ class DataWidget : public QWidget {
   private slots:
 	void taskSelectionChanged();
 	void generateClicked();
+	void cancelGeneration();
 	void openGeneratorFolder();
 	void openGeneratorFile();
 	void openSolutionFile();
@@ -98,9 +99,11 @@ class DataWidget : public QWidget {
 	QLineEdit *sampleSuffixEdit{};
 	QCheckBox *noInputBox{};
 	QCheckBox *noOutputBox{};
+	QCheckBox *disableSolutionTleMleBox{};
 	QCheckBox *overwriteBox{};
 	QCheckBox *appendBox{};
 	QPushButton *generateButton{};
+	QPushButton *cancelButton{};
 	QPushButton *openFolderButton{};
 	QPushButton *editGeneratorButton{};
 	QPushButton *editSolutionButton{};

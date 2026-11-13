@@ -70,10 +70,12 @@ namespace {
 \usepackage{longtable}
 \providecommand{\passthrough}[1]{#1}
 \providecommand{\tightlist}{\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+\providecommand{\statementsubtitleheader}{}
+\newif\ifstatementsubtitleheaderenabled
 \makeatletter
 \providecommand{\statementtableheaderstrut}{%
-  \rule[-\dimexpr\dp\@arstrutbox+1pt\relax]{0pt}%
-       {\dimexpr\ht\@arstrutbox+\dp\@arstrutbox+2pt\relax}%
+  \rule[-\dimexpr\dp\@arstrutbox-1pt\relax]{0pt}%
+       {\dimexpr\ht\@arstrutbox+\dp\@arstrutbox\relax}%
 }
 \makeatother
 \newenvironment{statementtable}[2][3]{%
@@ -104,6 +106,7 @@ namespace {
 }
 % 表格上下留白：在模板里用 \renewcommand 就能调；导览区（概览表 / 提交源程序文件名 /
 % 编译选项）用后一个长度，通常要写得更紧凑一些。
+
 \providecommand{\statementtableskip}{\bigskipamount}
 \providecommand{\statementoverviewtableskip}{0.6em}
 )STMT";
@@ -122,7 +125,8 @@ namespace {
 		    {QChar('%'), QStringLiteral("\\%")},                {QChar('$'), QStringLiteral("\\$")},
 		    {QChar('#'), QStringLiteral("\\#")},                {QChar('_'), QStringLiteral("\\_")},
 		    {QChar('{'), QStringLiteral("\\{")},                {QChar('}'), QStringLiteral("\\}")},
-		    {QChar('~'), QStringLiteral("$\\sim$")},            {QChar('^'), QStringLiteral("\\textasciicircum{}")},
+		    {QChar('~'), QStringLiteral("$\\sim$")},            {QChar(0xff5e), QStringLiteral("$\\sim$")},
+		    {QChar('^'), QStringLiteral("\\textasciicircum{}")},
 		};
 		QString result;
 		result.reserve(value.length());
@@ -153,10 +157,14 @@ namespace {
 	}
 
 	QString maskTildes(const QString &text) {
-		if (! text.contains(QChar('~')))
+		if (! text.contains(QChar('~')) && ! text.contains(QChar(0xff5e)))
 			return text;
 
 		static const QRegularExpression codeSpan(QStringLiteral(R"(`[^`\n]*`)"));
+		const auto mask = [](QString &part) {
+			part.replace(QChar('~'), tildeToken());
+			part.replace(QChar(0xff5e), tildeToken());
+		};
 		const QStringList lines = text.split(QChar('\n'));
 		QStringList out;
 		bool inFence = false;
@@ -168,7 +176,7 @@ namespace {
 				continue;
 			}
 
-			if (inFence || ! line.contains(QChar('~'))) {
+			if (inFence || (! line.contains(QChar('~')) && ! line.contains(QChar(0xff5e)))) {
 				out.append(line);
 				continue;
 			}
@@ -180,14 +188,14 @@ namespace {
 			while (it.hasNext()) {
 				const QRegularExpressionMatch matched = it.next();
 				QString head = line.mid(position, matched.capturedStart() - position);
-				head.replace(QChar('~'), tildeToken());
+				mask(head);
 				pieces.append(head);
 				pieces.append(matched.captured(0));
 				position = matched.capturedEnd();
 			}
 
 			QString tail = line.mid(position);
-			tail.replace(QChar('~'), tildeToken());
+			mask(tail);
 			pieces.append(tail);
 			out.append(pieces.join(QString()));
 		}
@@ -206,7 +214,9 @@ namespace {
 		if (! body.contains(QChar('\\')) && cjk.match(body).hasMatch())
 			return matched.captured(0);
 
-		QString fixed = QStringLiteral("$") + QString(body).replace(QChar('~'), QStringLiteral("\\sim")) +
+		QString fixed = QStringLiteral("$") +
+		                QString(body).replace(QChar('~'), QStringLiteral("\\sim"))
+		                    .replace(QChar(0xff5e), QStringLiteral("\\sim")) +
 		                QStringLiteral("$");
 
 		if (! matched.captured(QStringLiteral("digit")).isEmpty())
@@ -641,11 +651,11 @@ namespace {
 		       QStringLiteral("\\sbox{\\statementtablebox}{%\n") + onePage + QStringLiteral("%\n}%\n") +
 		       QStringLiteral("\\ifdim") + height + QStringLiteral(">\\textheight\n") +
 		       QStringLiteral("\\ifdim") + remaining + QStringLiteral("<.25\\textheight") +
-		       QStringLiteral("\\ifdim\\pagetotal>0pt\\newpage\\fi\\fi\n") +
+		       QStringLiteral("\\ifdim\\pagetotal>0pt\\ifdim\\pagetotal<\\pagegoal\\newpage\\fi\\fi\\fi\n") +
 		       QStringLiteral("\\setlength{\\LTpre}{0pt}\\setlength{\\LTpost}{0pt}%\n") + multiPage +
 		       QStringLiteral("\n\\else\n") +
 		       QStringLiteral("\\ifdim") + height + QStringLiteral(">") + remaining +
-		       QStringLiteral("\\newpage\\fi\n") +
+		       QStringLiteral("\\ifdim\\pagetotal<\\pagegoal\\newpage\\fi\\fi\n") +
 		       QStringLiteral("\\noindent\\begin{minipage}{\\linewidth}\\centering"
 		                      "\\setlength{\\parindent}{0pt}%\n\\usebox{\\statementtablebox}%\n"
 		                      "\\end{minipage}%\n\\fi\n") +
@@ -872,7 +882,7 @@ namespace {
 		}
 
 		text.remove(QStringLiteral("\\tightlist"));
-		text.replace(QRegularExpression(QStringLiteral(R"(\\textbf\{([^{}]+)\})")), QStringLiteral("\\bolddot{\\1}"));
+		text.replace(QStringLiteral("\\textbf{"), QStringLiteral("\\bolddot{"));
 
 		text.replace(QRegularExpression(QStringLiteral(R"(\\subparagraph\{((?:[^{}]|\{[^{}]*\})*)\})")),
 		             QStringLiteral("\n\\1\n"));
@@ -1216,6 +1226,10 @@ namespace {
 		QString body;
 		metadata = parseMarkdownMetadata(markdown, body);
 		namedSections = extractNamedSections(body, body);
+		const StatementProblem::HeadingStyle headingStyle =
+		    templateName == QStringLiteral("ccpc") ? StatementProblem::HeadingStyle::Ccpc
+		                                          : StatementProblem::HeadingStyle::Parenthesized;
+		body = StatementDocument::renderProblemTitleMarkers(body, headingStyle);
 		bool hasProblemMarkers = false;
 		body = replaceProblemMarkers(body, hasProblemMarkers);
 		body = stripCuteTableDirectives(body);
@@ -1260,25 +1274,34 @@ namespace {
 		QString preamble = templateText.left(begin);
 		preamble.replace(QStringLiteral("./templates/"), root + QChar('/'));
 
-		const QString templateDir = root + QChar('/') + templateName + QChar('/');
-		QString fontDir = templateDir;
-
-		if (! QFile::exists(templateDir + QStringLiteral("FiraMono-Regular-3.ttf")))
-			fontDir = root + QStringLiteral("/fonts/");
-
 		preamble += QString::fromUtf8(highlightPreamble());
+		const QString templateDir = root + QChar('/') + templateName + QChar('/');
+		preamble += QStringLiteral("\n\\graphicspath{{%1}}\n").arg(templateDir);
+		const QString codeFont = metadata.value(QStringLiteral("code_font")).trimmed();
 
-		if (! preamble.contains(QStringLiteral("\\setmonofont")) &&
-		    ! preamble.contains(QStringLiteral("\\setCJKmonofont")))
-			preamble += QStringLiteral("\n\\graphicspath{{%1}}\n"
-			                           "\\setmonofont[Path=%2, BoldFont={FiraMono-Medium-2.ttf}]{FiraMono-Regular-3.ttf}\n"
-			                           "\\setCJKmonofont[Path=%2]{FiraMono-Regular-3.ttf}\n")
-			                .arg(templateDir, fontDir);
-		else
-			preamble += QStringLiteral("\n\\graphicspath{{%1}}\n").arg(templateDir);
+		if (codeFont.isEmpty() || codeFont.compare(QStringLiteral("Fira Mono"), Qt::CaseInsensitive) == 0) {
+			preamble += QStringLiteral("\\setmonofont[Path=%1, BoldFont={FiraMono-Medium-2.ttf}]{FiraMono-Regular-3.ttf}\n")
+			                .arg(root + QStringLiteral("/fonts/"));
+		} else if (codeFont.compare(QStringLiteral("Consolas"), Qt::CaseInsensitive) == 0) {
+			preamble += QStringLiteral("\\setmonofont{Consolas}\n");
+		} else {
+			if (error)
+				*error = QObject::tr("Unsupported statement code font: %1").arg(codeFont);
+
+			return false;
+		}
 
 		preamble += QStringLiteral("\\renewcommand{\\bigtitle}{%1}\n").arg(renderMarkdownInline(tools, metadata.value(QStringLiteral("title"))));
-		preamble += QStringLiteral("\\renewcommand{\\shorttitle}{%1}\n").arg(renderMarkdownInline(tools, metadata.value(QStringLiteral("subtitle"))));
+		const QString subtitle = renderMarkdownInline(tools, metadata.value(QStringLiteral("subtitle")));
+		preamble += QStringLiteral("\\renewcommand{\\shorttitle}{%1}\n").arg(subtitle);
+		const bool showSubtitleInHeader =
+		    metadata.value(QStringLiteral("show_subtitle_in_header")).compare(QStringLiteral("true"),
+		                                                                    Qt::CaseInsensitive) == 0 &&
+		    ! subtitle.trimmed().isEmpty();
+		preamble += showSubtitleInHeader ? QStringLiteral("\\statementsubtitleheaderenabledtrue\n")
+		                                 : QStringLiteral("\\statementsubtitleheaderenabledfalse\n");
+		preamble += QStringLiteral("\\renewcommand{\\statementsubtitleheader}{%1}\n")
+		                .arg(showSubtitleInHeader ? QStringLiteral("\\ \\shorttitle") : QString());
 		preamble += QStringLiteral("\\renewcommand{\\myday}{%1}\n").arg(renderMarkdownInline(tools, metadata.value(QStringLiteral("day"))));
 		preamble += QStringLiteral("\\renewcommand{\\mydate}{%1}\n").arg(renderMarkdownInline(tools, metadata.value(QStringLiteral("date"))));
 
@@ -1547,7 +1570,7 @@ namespace {
 }
 
 QStringList StatementBuilder::templateNames() {
-	return {QStringLiteral("ccpc"), QStringLiteral("noi"), QStringLiteral("noi new")};
+	return {QStringLiteral("ccpc"), QStringLiteral("noi")};
 }
 
 QString StatementBuilder::templateRoot() {
@@ -1562,7 +1585,7 @@ QString StatementBuilder::templateRoot() {
 		for (const QString &candidate : candidates) {
 			const QFileInfo info(candidate);
 
-			if (info.isDir() && QFile::exists(info.absoluteFilePath() + QStringLiteral("/noi new/main.tex")))
+			if (info.isDir() && QFile::exists(info.absoluteFilePath() + QStringLiteral("/noi/main.tex")))
 				return QDir::fromNativeSeparators(info.absoluteFilePath());
 		}
 
@@ -1588,9 +1611,11 @@ QString StatementBuilder::toolsReport() {
 	return missing.join(QStringLiteral(", "));
 }
 
-StatementBuilder::StatementBuilder(QObject *parent) : QObject(parent), templateName(QStringLiteral("noi new")) {}
+StatementBuilder::StatementBuilder(QObject *parent) : QObject(parent), templateName(QStringLiteral("noi")) {}
 
-void StatementBuilder::setTemplate(const QString &name) { templateName = name; }
+void StatementBuilder::setTemplate(const QString &name) {
+	templateName = name == QStringLiteral("noi new") ? QStringLiteral("noi") : name;
+}
 
 void StatementBuilder::setSourceFile(const QString &path) { sourceFile = path; }
 

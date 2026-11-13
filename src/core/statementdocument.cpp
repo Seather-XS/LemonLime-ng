@@ -6,6 +6,8 @@
 
 #include "core/statementdocument.h"
 #include "base/LemonLog.hpp"
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QRegularExpression>
 
 #define LEMON_MODULE_NAME "Statement"
@@ -19,11 +21,45 @@ namespace {
 
 	const QStringList &editableMetaKeysList() {
 		static const QStringList list = {QStringLiteral("title"), QStringLiteral("subtitle"), QStringLiteral("day"),
-		                                 QStringLiteral("date")};
+		                                 QStringLiteral("date"), QStringLiteral("show_subtitle_in_header"),
+		                                 QStringLiteral("code_font")};
 		return list;
 	}
 
 	QString problemMarkerText() { return QStringLiteral("<!-- PROBLEM -->"); }
+
+	QString problemTitleMarkerText(const StatementProblem &problem) {
+		QJsonObject object;
+		object.insert(QStringLiteral("title"), problem.title);
+		object.insert(QStringLiteral("english"), problem.english);
+		QByteArray payload = QJsonDocument(object).toJson(QJsonDocument::Compact);
+		payload.replace("--", "\\u002d\\u002d");
+		return QStringLiteral("<!-- PROBLEM-TITLE: %1 -->").arg(QString::fromUtf8(payload));
+	}
+
+	const QRegularExpression &problemTitleMarkerPattern() {
+		static const QRegularExpression re(
+		    QStringLiteral(R"(^\s*<!--\s*PROBLEM-TITLE:\s*(?<payload>\{.*\})\s*-->\s*$)"),
+		    QRegularExpression::CaseInsensitiveOption);
+		return re;
+	}
+
+	bool parseProblemTitleMarker(const QString &line, StatementProblem &problem) {
+		const QRegularExpressionMatch matched = problemTitleMarkerPattern().match(line);
+
+		if (! matched.hasMatch())
+			return false;
+
+		const QJsonObject object =
+		    QJsonDocument::fromJson(matched.captured(QStringLiteral("payload")).toUtf8()).object();
+
+		if (! object.contains(QStringLiteral("title")) || ! object.contains(QStringLiteral("english")))
+			return false;
+
+		problem.title = object.value(QStringLiteral("title")).toString();
+		problem.english = object.value(QStringLiteral("english")).toString();
+		return true;
+	}
 
 	const QRegularExpression &sectionPattern() {
 		static const QRegularExpression re(
@@ -353,9 +389,17 @@ void StatementDocument::splitProblemArea(const QString &text, QStringList &head,
 	const QStringList lines = splitLines(text);
 	head.clear();
 	problems.clear();
+	bool hasProblemMarkers = false;
+
+	for (const QString &line : lines)
+		if (isProblemMarker(line)) {
+			hasProblemMarkers = true;
+			break;
+		}
 
 	bool inProblem = false;
 	bool sawHeading = false;
+	bool allowLegacyHeading = false;
 	StatementProblem current;
 
 	auto flush = [&] {
@@ -369,6 +413,7 @@ void StatementDocument::splitProblemArea(const QString &text, QStringList &head,
 
 		inProblem = false;
 		sawHeading = false;
+		allowLegacyHeading = false;
 		current = StatementProblem();
 	};
 
@@ -376,13 +421,25 @@ void StatementDocument::splitProblemArea(const QString &text, QStringList &head,
 		if (isProblemMarker(line)) {
 			flush();
 			inProblem = true;
+			allowLegacyHeading = true;
+			continue;
+		}
+
+		StatementProblem markedTitle;
+
+		if (inProblem && allowLegacyHeading && parseProblemTitleMarker(line, markedTitle)) {
+			current.title = markedTitle.title;
+			current.english = markedTitle.english;
+			sawHeading = true;
+			allowLegacyHeading = false;
 			continue;
 		}
 
 		QString title;
 		QString english;
 
-		if (matchProblemHeading(line, title, english, -1, style)) {
+		if (matchProblemHeading(line, title, english, -1, style) &&
+		    (! hasProblemMarkers || (inProblem && allowLegacyHeading))) {
 			const bool empty = current.title.isEmpty() && current.english.isEmpty() && current.body.isEmpty();
 
 			if (! inProblem || ! empty)
@@ -394,6 +451,7 @@ void StatementDocument::splitProblemArea(const QString &text, QStringList &head,
 			sawHeading = true;
 			current.title = title;
 			current.english = english;
+			allowLegacyHeading = false;
 			continue;
 		}
 
@@ -406,6 +464,9 @@ void StatementDocument::splitProblemArea(const QString &text, QStringList &head,
 			}
 
 			current.body.append(line);
+
+			if (! line.trimmed().isEmpty())
+				allowLegacyHeading = false;
 		} else {
 			head.append(line);
 		}
@@ -414,8 +475,7 @@ void StatementDocument::splitProblemArea(const QString &text, QStringList &head,
 	flush();
 }
 
-QString StatementDocument::serializeProblemArea(const QStringList &head, const QList<StatementProblem> &problems,
-                                                StatementProblem::HeadingStyle style) {
+QString StatementDocument::serializeProblemArea(const QStringList &head, const QList<StatementProblem> &problems) {
 	QStringList chunks;
 	const QString headText = normalizeBlock(head.join(QChar('\n')));
 
@@ -424,7 +484,7 @@ QString StatementDocument::serializeProblemArea(const QStringList &head, const Q
 
 	for (int i = 0; i < problems.size(); i++) {
 		const StatementProblem &problem = problems.at(i);
-		QString block = problem.heading(style, i);
+		QString block = problemTitleMarkerText(problem);
 		const QString proinfo = StatementProblem::proinfoComment(problem.proinfo);
 		const QString body = normalizeBlock(problem.body.join(QChar('\n')));
 
@@ -435,11 +495,7 @@ QString StatementDocument::serializeProblemArea(const QStringList &head, const Q
 			block += QStringLiteral("\n\n") + body;
 
 		const QString cleaned = normalizeBlock(block);
-
-		if (cleaned.isEmpty())
-			chunks.append(problemMarker() + QStringLiteral("\n#"));
-		else
-			chunks.append(problemMarker() + QChar('\n') + cleaned);
+		chunks.append(problemMarker() + QChar('\n') + cleaned);
 	}
 
 	if (chunks.isEmpty())
@@ -451,6 +507,30 @@ QString StatementDocument::serializeProblemArea(const QStringList &head, const Q
 		text += QChar('\n');
 
 	return text;
+}
+
+QString StatementDocument::renderProblemTitleMarkers(const QString &text, StatementProblem::HeadingStyle style) {
+	QStringList lines = splitLines(text);
+	int problemIndex = 0;
+	bool expectTitleMarker = false;
+
+	for (QString &line : lines) {
+		if (isProblemMarker(line)) {
+			expectTitleMarker = true;
+			continue;
+		}
+
+		StatementProblem problem;
+
+		if (expectTitleMarker && parseProblemTitleMarker(line, problem)) {
+			line = problem.heading(style, problemIndex++);
+			expectTitleMarker = false;
+		} else if (! line.trimmed().isEmpty()) {
+			expectTitleMarker = false;
+		}
+	}
+
+	return lines.join(QChar('\n'));
 }
 
 QString StatementProblem::heading(HeadingStyle style, int index) const {
@@ -673,7 +753,7 @@ void StatementDocument::setProblems(const QList<StatementProblem> &problems) {
 	QStringList head;
 	QList<StatementProblem> existing;
 	splitProblemArea(problemsText(), head, existing, headingStyle);
-	const QString text = serializeProblemArea(head, problems, headingStyle);
+	const QString text = serializeProblemArea(head, problems);
 
 	const int index = problemsItem();
 

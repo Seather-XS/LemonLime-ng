@@ -3255,6 +3255,21 @@ Depends: </source>
         <translation>A contest day with this folder already exists.</translation>
     </message>
     <message>
+        <location filename="../src/lemon.cpp"/>
+        <source>The folder already exists. Remove it or choose another folder.</source>
+        <translation>The folder already exists. Remove it or choose another folder.</translation>
+    </message>
+    <message>
+        <location filename="../src/lemon.cpp"/>
+        <source>Cannot switch to contest folder %1</source>
+        <translation>Cannot switch to contest folder %1</translation>
+    </message>
+    <message>
+        <location filename="../src/lemon.cpp"/>
+        <source>Cannot remove contest day folder %1</source>
+        <translation>Cannot remove contest day folder %1</translation>
+    </message>
+    <message>
         <location filename="../src/lemon.cpp" line="1618"/>
         <source>Please create or open a contest first</source>
         <translation>Please create or open a contest first</translation>
@@ -4023,6 +4038,15 @@ No: remove it from the contest only.</translation>
         <translation></translation>
     </message>
     <message>
+        <location filename="../src/statementeditwidget.cpp" line="306"/>
+        <source>Show subtitle in page header</source>
+        <translation>Show subtitle in page header</translation>
+    </message>
+    <message>
+        <source>Code font</source>
+        <translation>Code font</translation>
+    </message>
+    <message>
         <location filename="../src/statementeditwidget.cpp" line="312"/>
         <source>Problem Title</source>
         <translation></translation>
@@ -4079,8 +4103,8 @@ No: remove it from the contest only.</translation>
     </message>
     <message>
         <location filename="../src/statementeditwidget.cpp" line="728"/>
-        <source>Filled the default sections for the noi / noi new template.</source>
-        <translation></translation>
+        <source>Filled the default sections for the noi template.</source>
+        <translation>Filled the default sections for the noi template.</translation>
     </message>
     <message>
         <location filename="../src/statementeditwidget.cpp" line="749"/>
@@ -4955,6 +4979,11 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location filename="../src/core/datagenerator.cpp"/>
+        <source>Generation cancelled.</source>
+        <translation>Generation cancelled.</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
         <source>No C++ compiler is configured. Add one in Settings → Compilers first.</source>
         <translation>No C++ compiler is configured. Add one in Settings → Compilers first.</translation>
     </message>
@@ -5002,6 +5031,16 @@ p, li { white-space: pre-wrap; }
         <location filename="../src/core/datagenerator.cpp"/>
         <source>The model solution failed on %1: %2</source>
         <translation>The model solution failed on %1: %2</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>The model solution did not finish in %1 s on %2.</source>
+        <translation>The model solution did not finish in %1 s on %2.</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>Run Time Error (exit code %1)</source>
+        <translation>Run Time Error (exit code %1)</translation>
     </message>
     <message>
         <location filename="../src/core/datagenerator.cpp"/>
@@ -5133,8 +5172,8 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>
-        <source>One test point per subtask; a later subtask only scores when the earlier ones pass.</source>
-        <translation>One test point per subtask; a later subtask only scores when the earlier ones pass.</translation>
+        <source>One test point per subtask; each subtask is scored independently.</source>
+        <translation>One test point per subtask; each subtask is scored independently.</translation>
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>
@@ -5213,8 +5252,38 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>
+        <source>Do not check TLE/MLE</source>
+        <translation>Do not check TLE/MLE</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Run sol.cpp without the task time and memory limits. Runtime errors are still treated as exceptions, and the 120-second generation safety timeout still applies.</source>
+        <translation>Run sol.cpp without the task time and memory limits. Runtime errors are still treated as exceptions, and the 120-second generation safety timeout still applies.</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
         <source>Generate Data</source>
         <translation>Generate Data</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Terminate Generation</source>
+        <translation>Terminate Generation</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Terminate the current generation process.</source>
+        <translation>Terminate the current generation process.</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Cancelling generation...</source>
+        <translation>Cancelling generation...</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Generation cancelled.</source>
+        <translation>Generation cancelled.</translation>
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>

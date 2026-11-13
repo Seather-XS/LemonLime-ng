@@ -14,7 +14,7 @@
 class StatementProblem {
   public:
 	enum class HeadingStyle {
-		Parenthesized, // "标题（english）", used by the noi / noi new templates
+		Parenthesized, // "标题（english）", used by the noi template
 		Ccpc,          // "A. 标题 / english", used by the ccpc template
 	};
 
@@ -43,6 +43,7 @@ class StatementDocument {
 	                                    StatementProblem::HeadingStyle::Parenthesized);
 
 	QString toMarkdown() const;
+	static QString renderProblemTitleMarkers(const QString &text, StatementProblem::HeadingStyle style);
 
 	void setProblemHeadingStyle(StatementProblem::HeadingStyle style) { headingStyle = style; }
 	StatementProblem::HeadingStyle problemHeadingStyle() const { return headingStyle; }
@@ -77,8 +78,7 @@ class StatementDocument {
 
 	static void splitProblemArea(const QString &text, QStringList &head, QList<StatementProblem> &problems,
 	                             StatementProblem::HeadingStyle style);
-	static QString serializeProblemArea(const QStringList &head, const QList<StatementProblem> &problems,
-	                                    StatementProblem::HeadingStyle style);
+	static QString serializeProblemArea(const QStringList &head, const QList<StatementProblem> &problems);
 
 	int problemsItem() const;
 	QString problemsText() const;

@@ -11,6 +11,7 @@
 #include <QProcessEnvironment>
 #include <QString>
 #include <QStringList>
+#include <atomic>
 
 class Task;
 
@@ -31,6 +32,7 @@ class DataGenerator : public QObject {
 		QString sampleSuffix{QStringLiteral(".ans")};
 		bool noInputFile{false};
 		bool noOutputFile{false};
+		bool disableSolutionTleMleCheck{false};
 		bool interactionTask{false};
 		QString interactorSource;
 		QString interactorName;
@@ -47,6 +49,9 @@ class DataGenerator : public QObject {
 		QProcessEnvironment environment;
 		int compileTimeLimit{10000};
 		int runTimeLimit{60000};
+		int solutionTimeLimit{1000};
+		int solutionMemoryLimit{128};
+		double extraTimeRatio{};
 	};
 
 	struct Group {
@@ -64,6 +69,7 @@ class DataGenerator : public QObject {
 
 	struct Result {
 		bool ok{false};
+		bool cancelled{false};
 		QString error;
 		QList<Group> groups;
 		QStringList sampleAnswers;
@@ -79,6 +85,8 @@ class DataGenerator : public QObject {
 
 	explicit DataGenerator(QObject *parent = nullptr);
 
+	void resetCancellation();
+	void cancel();
 	bool run(const Options &options, Result *result);
 
 	static QString generatorDirectory(const QString &taskDirectory);
@@ -98,8 +106,7 @@ class DataGenerator : public QObject {
 
 	static QList<PlannedTest> planTests(const Options &options, const QString &taskName, QString *error);
 
-	static void applyToTask(Task *task, const Result &result, bool subtaskMode, int timeLimit, int memoryLimit,
-	                        bool append);
+	static void applyToTask(Task *task, const Result &result, int timeLimit, int memoryLimit, bool append);
 
   signals:
 	void logMessage(const QString &message);
@@ -110,6 +117,8 @@ class DataGenerator : public QObject {
   private:
 	void log(const QString &message);
 	void setStatus(const QString &message);
+	std::atomic<bool> cancellationRequested{false};
 	bool compile(const Options &options, const QString &sourceFile, const QString &baseName,
-	             const QString &excludeBase, const QString &sandbox, QString *error);
+	             const QString &excludeBase, const QString &sandbox, const std::atomic<bool> &stopFlag,
+	             QString *error);
 };

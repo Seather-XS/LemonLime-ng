@@ -12,6 +12,7 @@
 #include <QWidget>
 
 class QComboBox;
+class QCheckBox;
 class QLabel;
 class QLineEdit;
 class QPlainTextEdit;
@@ -104,6 +105,9 @@ class StatementEditWidget : public QWidget {
 	QList<QLineEdit *> proinfoEdits;
 	QLineEdit *pdfNameEdit{};
 	QLabel *pdfNamePreview{};
+	QLabel *codeFontLabel{};
+	QCheckBox *subtitleHeaderBox{};
+	QComboBox *codeFontCombo{};
 	QList<QLineEdit *> metaEdits;
 	QComboBox *templateBox{};
 	QPushButton *importButton{};

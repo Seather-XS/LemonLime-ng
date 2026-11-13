@@ -40,7 +40,6 @@
 \setCJKfamilyfont{hei}{SimHei}
 \newcommand{\kaishu}[1]{{\CJKfamily{kai} #1}}
 
-\setmonofont{Consolas}
 \setCJKmonofont{SimSun}
 
 \setlength{\parindent}{2em}
@@ -76,7 +75,7 @@
     breaklines=true,
     frame=single,
     rulecolor=\color{blue!70!white},
-    framerule=0.4pt,
+    framerule=0.5pt,
     numbers=left,
     numberstyle=\color{gray}\upshape\ttfamily\footnotesize,
     stepnumber=1,
@@ -170,9 +169,14 @@
 \pagestyle{fancy}
 \fancyhf{}
 \fancyhead{}
-\fancyhead[L]{{\footnotesize \bigtitle\ \shorttitle}}
+\fancyhead[L]{{\footnotesize \bigtitle\statementsubtitleheader}}
 \fancyhead[R]{\footnotesize \myday\hspace{0.4em}\nouppercase{\leftmark}\unskip}
 \fancyfoot[C]{{\footnotesize 第 \thepage 页\hspace{2em}共 \hyperref[LastPage]{\pageref{LastPage}} 页}}
+\fancypagestyle{statementoverview}{%
+  \fancyhf{}
+  \fancyfoot[C]{{\footnotesize 第 \thepage 页\hspace{2em}共 \hyperref[LastPage]{\pageref{LastPage}} 页}}
+  \renewcommand{\headrulewidth}{0pt}
+}
 
 \let\origquote\quote
 \let\endorigquote\endquote
@@ -238,7 +242,13 @@
 \fi
 
 \begin{document}
+\ifstatementsubtitleheaderenabled
+\pagestyle{statementoverview}
+\thispagestyle{statementoverview}
+\else
+\pagestyle{empty}
 \thispagestyle{empty}
+\fi
 \begin{center}
 \if\relax\detokenize\expandafter{\bigtitle}\relax\else{\myTitleSize \textbf{\bigtitle}}\fi
 
@@ -249,7 +259,11 @@
 \if\relax\detokenize\expandafter{\mydate}\relax\else\vspace{0.5em}{\myDateSize{\cnbf{时间：\mydate}}}\fi
 \end{center}
 
+\ifstatementsubtitleheaderenabled
+\pagestyle{statementoverview}
+\else
 \pagestyle{empty}
+\fi
 
 USEROVERVIEWTABLE
 
@@ -259,7 +273,18 @@ USERCOMPILEOPTIONSTABLE
 
 USERNOTICE
 
+\ifstatementsubtitleheaderenabled
+\thispagestyle{statementoverview}
+\else
 \thispagestyle{empty}
+\fi
+\newpage
+\fancyhf{}
+\fancyhead{}
+\fancyhead[L]{{\footnotesize \bigtitle\statementsubtitleheader}}
+\fancyhead[R]{\footnotesize \myday\hspace{0.4em}\nouppercase{\leftmark}\unskip}
+\fancyfoot[C]{{\footnotesize 第 \thepage 页\hspace{2em}共 \hyperref[LastPage]{\pageref{LastPage}} 页}}
+\renewcommand{\headrulewidth}{0.2pt}
 \pagestyle{fancy}
 
 \end{document}

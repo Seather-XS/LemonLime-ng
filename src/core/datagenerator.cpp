@@ -6,6 +6,8 @@
 
 #include "core/datagenerator.h"
 #include "base/ProcessUtil.hpp"
+#include "base/settings.h"
+#include "core/processrunner.h"
 #include "core/task.h"
 #include "core/testcase.h"
 #include <QDir>
@@ -103,6 +105,7 @@ namespace {
 	struct ProcessOutcome {
 		bool started{false};
 		bool finished{false};
+		bool cancelled{false};
 		int exitCode{-1};
 		QByteArray output;
 		QByteArray errorOutput;
@@ -110,7 +113,8 @@ namespace {
 
 	ProcessOutcome runProcess(const QString &program, const QStringList &arguments,
 	                          const QString &workingDirectory, const QProcessEnvironment &environment,
-	                          int timeLimit, const QString &inputFile, const QString &outputFile) {
+	                          int timeLimit, const QString &inputFile, const QString &outputFile,
+	                          const std::atomic<bool> &stopFlag) {
 		ProcessOutcome outcome;
 		QProcess process;
 		Lemon::common::suppressConsoleWindow(process);
@@ -126,18 +130,56 @@ namespace {
 
 		process.start(program, arguments);
 
-		if (! process.waitForStarted(-1)) {
-			outcome.errorOutput = process.errorString().toUtf8();
-			return outcome;
+		while (! process.waitForStarted(50)) {
+			if (stopFlag.load()) {
+				process.kill();
+				process.waitForFinished(2000);
+				outcome.cancelled = true;
+				return outcome;
+			}
+
+			if (process.state() == QProcess::Running)
+				break;
+
+			if (process.state() != QProcess::Starting) {
+				outcome.errorOutput = process.errorString().toUtf8();
+				return outcome;
+			}
 		}
 
 		outcome.started = true;
-		outcome.finished = process.waitForFinished(timeLimit);
+		QElapsedTimer timer;
+		timer.start();
 
-		if (! outcome.finished) {
+		while (true) {
+			if (stopFlag.load()) {
+				process.kill();
+				process.waitForFinished(2000);
+				outcome.cancelled = true;
+				break;
+			}
+
+			const int remaining = timeLimit - static_cast<int>(timer.elapsed());
+
+			if (remaining <= 0)
+				break;
+
+			if (process.waitForFinished(qMin(remaining, 50)) || process.state() == QProcess::NotRunning) {
+				outcome.finished = true;
+				break;
+			}
+		}
+
+		if (! outcome.finished && stopFlag.load())
+			outcome.cancelled = true;
+
+		if (! outcome.finished && ! outcome.cancelled) {
 			process.kill();
 			process.waitForFinished(2000);
 		}
+
+		if (outcome.cancelled)
+			return outcome;
 
 		outcome.exitCode = process.exitCode();
 		outcome.output = process.readAllStandardOutput();
@@ -260,6 +302,10 @@ bool DataGenerator::loadConfig(const QString &taskDirectory, Options *options) {
 	if (object.contains(QStringLiteral("noOutputFile")))
 		options->noOutputFile = object.value(QStringLiteral("noOutputFile")).toBool();
 
+	if (object.contains(QStringLiteral("disableSolutionTleMleCheck")))
+		options->disableSolutionTleMleCheck =
+		    object.value(QStringLiteral("disableSolutionTleMleCheck")).toBool();
+
 	if (object.contains(QStringLiteral("subtaskMode")))
 		options->subtaskMode = object.value(QStringLiteral("subtaskMode")).toBool();
 
@@ -313,6 +359,7 @@ bool DataGenerator::saveConfig(const QString &taskDirectory, const Options &opti
 	object.insert(QStringLiteral("sampleSuffix"), options.sampleSuffix);
 	object.insert(QStringLiteral("noInputFile"), options.noInputFile);
 	object.insert(QStringLiteral("noOutputFile"), options.noOutputFile);
+	object.insert(QStringLiteral("disableSolutionTleMleCheck"), options.disableSolutionTleMleCheck);
 	object.insert(QStringLiteral("subtaskMode"), options.subtaskMode);
 	object.insert(QStringLiteral("subtaskNaming"), options.subtaskNaming);
 	object.insert(QStringLiteral("caseCount"), options.caseCount);
@@ -559,6 +606,10 @@ QList<DataGenerator::PlannedTest> DataGenerator::planTests(const Options &option
 
 DataGenerator::DataGenerator(QObject *parent) : QObject(parent) {}
 
+void DataGenerator::resetCancellation() { cancellationRequested.store(false); }
+
+void DataGenerator::cancel() { cancellationRequested.store(true); }
+
 int DataGenerator::Result::testCount() const {
 	int total = 0;
 
@@ -572,8 +623,7 @@ void DataGenerator::log(const QString &message) { emit logMessage(message); }
 
 void DataGenerator::setStatus(const QString &message) { emit statusMessage(message); }
 
-void DataGenerator::applyToTask(Task *task, const Result &result, bool subtaskMode, int timeLimit, int memoryLimit,
-                                bool append) {
+void DataGenerator::applyToTask(Task *task, const Result &result, int timeLimit, int memoryLimit, bool append) {
 	if (! task || result.groups.isEmpty())
 		return;
 
@@ -602,18 +652,21 @@ void DataGenerator::applyToTask(Task *task, const Result &result, bool subtaskMo
 			                        directory + separator + QStringLiteral("data") + separator +
 			                            group.outputs.at(file));
 
-		if (subtaskMode && index > 0) {
-			QList<int> depends;
-			depends.append(task->getTestCaseList().size());
-			testCase->setDependenceSubtask(depends);
-		}
-
 		task->addTestCase(testCase);
 	}
 }
 
 bool DataGenerator::run(const Options &options, Result *result) {
 	*result = Result();
+	const auto markCancelled = [&]() {
+		result->cancelled = true;
+		result->error = tr("Generation cancelled.");
+		return false;
+	};
+
+	if (cancellationRequested.load())
+		return markCancelled();
+
 	const QString taskDir = QDir::fromNativeSeparators(options.taskDirectory);
 
 	if (taskDir.isEmpty()) {
@@ -700,6 +753,9 @@ bool DataGenerator::run(const Options &options, Result *result) {
 		}
 	}
 
+	if (cancellationRequested.load())
+		return markCancelled();
+
 	for (const QString &name : {QStringLiteral("gen"), QStringLiteral("sol")}) {
 		const QString stale = generatorDir + QChar('/') + name + executableSuffix();
 
@@ -721,9 +777,10 @@ bool DataGenerator::run(const Options &options, Result *result) {
 
 	const QString sandboxDir = sandbox.path();
 
-	if (!options.noInputFile &&
-	    ! compile(options, genSource, QStringLiteral("gen"), QStringLiteral("sol"), sandboxDir, &result->error))
-		return false;
+	if (! options.noInputFile &&
+	    ! compile(options, genSource, QStringLiteral("gen"), QStringLiteral("sol"), sandboxDir,
+	              cancellationRequested, &result->error))
+		return cancellationRequested.load() ? markCancelled() : false;
 
 	QString solutionCompileSource = solSource;
 	if (!options.noOutputFile && options.interactionTask) {
@@ -747,8 +804,8 @@ bool DataGenerator::run(const Options &options, Result *result) {
 
 	if (!options.noOutputFile &&
 	    ! compile(options, solutionCompileSource, QStringLiteral("sol"), QStringLiteral("gen"), sandboxDir,
-	              &result->error))
-		return false;
+	              cancellationRequested, &result->error))
+		return cancellationRequested.load() ? markCancelled() : false;
 
 	QDir().mkpath(dataDir);
 	QDir().mkpath(downDir);
@@ -762,6 +819,7 @@ bool DataGenerator::run(const Options &options, Result *result) {
 
 	const QString genExecutable = QDir(sandboxDir).absoluteFilePath(QStringLiteral("gen") + executableSuffix());
 	const QString solExecutable = QDir(sandboxDir).absoluteFilePath(QStringLiteral("sol") + executableSuffix());
+	const QString solutionOutputPath = QDir(sandboxDir).filePath(QStringLiteral("_tmpout"));
 	const QProcessEnvironment environment = mergedEnvironment(options.environment);
 
 	QList<Group> groups;
@@ -774,6 +832,9 @@ bool DataGenerator::run(const Options &options, Result *result) {
 		if (! options.onlyTests.isEmpty() && ! options.onlyTests.contains(index))
 			continue;
 
+		if (cancellationRequested.load())
+			return markCancelled();
+
 		const PlannedTest &test = tests.at(index);
 		const QString directory = test.sample ? downDir : dataDir;
 		const QString inputName = test.fileName + options.inputSuffix;
@@ -785,6 +846,11 @@ bool DataGenerator::run(const Options &options, Result *result) {
 		auto fail = [&](const QString &message) {
 			result->error = message;
 			emit fileFinished(index, stage, false, message);
+			return false;
+		};
+		const auto cancelCurrent = [&]() {
+			markCancelled();
+			emit fileFinished(index, stage, false, result->error);
 			return false;
 		};
 
@@ -803,6 +869,9 @@ bool DataGenerator::run(const Options &options, Result *result) {
 
 		const QString inputPath = directory + QChar('/') + inputName;
 		if (options.noInputFile) {
+			if (cancellationRequested.load())
+				return cancelCurrent();
+
 			QFile inputFile(inputPath);
 			if (!inputFile.open(QIODevice::WriteOnly))
 				return fail(tr("Cannot write %1.").arg(QDir::toNativeSeparators(inputPath)));
@@ -811,7 +880,10 @@ bool DataGenerator::run(const Options &options, Result *result) {
 		} else {
 			const ProcessOutcome generator = runProcess(
 			    genExecutable, {QString::number(test.subtask), QString::number(test.testId)}, sandboxDir,
-			    environment, options.runTimeLimit, {}, {});
+			    environment, options.runTimeLimit, {}, {}, cancellationRequested);
+
+			if (generator.cancelled || cancellationRequested.load())
+				return cancelCurrent();
 
 			if (! generator.started)
 				return fail(tr("Cannot start the generator: %1").arg(firstLines(generator.errorOutput)));
@@ -843,9 +915,16 @@ bool DataGenerator::run(const Options &options, Result *result) {
 		}
 
 		stage = OutputStage;
+
+		if (cancellationRequested.load())
+			return cancelCurrent();
+
 		emit fileStarted(index, OutputStage);
 		const QString outputPath = directory + QChar('/') + outputName;
 		if (options.noOutputFile) {
+			if (cancellationRequested.load())
+				return cancelCurrent();
+
 			QFile outputFile(outputPath);
 			if (!outputFile.open(QIODevice::WriteOnly))
 				return fail(tr("Cannot write %1.").arg(QDir::toNativeSeparators(outputPath)));
@@ -865,14 +944,70 @@ bool DataGenerator::run(const Options &options, Result *result) {
 		QElapsedTimer timer;
 		timer.start();
 
-		const ProcessOutcome solution =
-		    runProcess(solExecutable, {}, sandboxDir, environment, options.runTimeLimit, inputPath, outputPath);
+		if (QFileInfo::exists(solutionOutputPath) && ! QFile::remove(solutionOutputPath))
+			return fail(tr("Cannot clear the temporary model output file."));
 
-		if (! solution.started || ! solution.finished || solution.exitCode != 0)
-			return fail(tr("The model solution failed on %1: %2")
-			                .arg(inputName, ! firstLines(solution.errorOutput).isEmpty()
-			                                    ? firstLines(solution.errorOutput)
-			                                    : tr("exit code %1").arg(solution.exitCode)));
+		if (options.disableSolutionTleMleCheck) {
+			const ProcessOutcome solution = runProcess(solExecutable, {}, sandboxDir, environment,
+			                                           options.runTimeLimit, inputPath, solutionOutputPath,
+			                                           cancellationRequested);
+
+			if (solution.cancelled || cancellationRequested.load())
+				return cancelCurrent();
+
+			if (! solution.started)
+				return fail(tr("Cannot start the model solution: %1").arg(firstLines(solution.errorOutput)));
+
+			if (! solution.finished)
+				return fail(tr("The model solution did not finish in %1 s on %2.")
+				                .arg(options.runTimeLimit / 1000)
+				                .arg(inputName));
+
+			if (solution.exitCode != 0)
+				return fail(tr("The model solution failed on %1: %2")
+				                .arg(inputName, tr("Run Time Error (exit code %1)").arg(solution.exitCode)));
+		} else {
+			ProcessRunnerConfig config;
+			config.executableFile = solExecutable;
+			config.workingDirectory =
+			    QDir::toNativeSeparators(QDir(sandboxDir).absolutePath() + QDir::separator());
+			config.inputFile = QDir::toNativeSeparators(inputPath);
+			config.environment = environment;
+			config.timeLimit = options.solutionTimeLimit;
+			config.rawTimeLimit = options.solutionTimeLimit;
+			config.memoryLimit = options.solutionMemoryLimit;
+			config.rawMemoryLimit = options.solutionMemoryLimit;
+			config.extraTimeRatio = options.extraTimeRatio;
+			config.requireReturnZero = true;
+			config.standardInputCheck = true;
+			config.standardOutputCheck = true;
+
+			auto solution = ProcessRunner::create(config, cancellationRequested)->run();
+
+			if (cancellationRequested.load())
+				return cancelCurrent();
+			if (solution.result == CorrectAnswer && solution.timeUsed > options.solutionTimeLimit)
+				solution.result = TimeLimitExceeded;
+
+			if (solution.result != CorrectAnswer) {
+				QString verdict;
+				QString foreground;
+				QString background;
+				Settings::setTextAndColor(solution.result, verdict, foreground, background);
+				if (verdict.isEmpty())
+					verdict = QString::number(static_cast<int>(solution.result));
+				if (! solution.message.trimmed().isEmpty())
+					verdict += QChar('\n') + solution.message.trimmed();
+				return fail(tr("The model solution failed on %1: %2").arg(inputName, verdict));
+			}
+		}
+
+		if (QFileInfo::exists(outputPath) && ! QFile::remove(outputPath))
+			return fail(tr("Cannot overwrite %1.").arg(QDir::toNativeSeparators(outputPath)));
+
+		if (! QFile::rename(solutionOutputPath, outputPath) &&
+		    ! QFile::copy(solutionOutputPath, outputPath))
+			return fail(tr("Cannot write %1.").arg(QDir::toNativeSeparators(outputPath)));
 
 		log(tr("Answer written: %1 (%2 ms)").arg(outputName).arg(timer.elapsed()));
 		setStatus(tr("Answer written: %1 (%2)").arg(outputName, progress));
@@ -910,7 +1045,8 @@ bool DataGenerator::run(const Options &options, Result *result) {
 }
 
 bool DataGenerator::compile(const Options &options, const QString &sourceFile, const QString &baseName,
-                            const QString &otherBaseName, const QString &sandbox, QString *error) {
+                            const QString &otherBaseName, const QString &sandbox,
+                            const std::atomic<bool> &stopFlag, QString *error) {
 	const QFileInfo sourceInfo(sourceFile);
 	const QString directory = sourceInfo.absolutePath();
 	const QString built = directory + QChar('/') + baseName + executableSuffix();
@@ -937,7 +1073,12 @@ bool DataGenerator::compile(const Options &options, const QString &sourceFile, c
 	setStatus(tr("Compiling %1 ...").arg(sourceInfo.fileName()));
 	const ProcessOutcome outcome = runProcess(options.compilerLocation, arguments, directory,
 	                                          mergedEnvironment(options.environment), options.compileTimeLimit,
-	                                          {}, {});
+	                                          {}, {}, stopFlag);
+
+	if (outcome.cancelled) {
+		*error = tr("Generation cancelled.");
+		return false;
+	}
 
 	if (! outcome.started) {
 		*error = tr("Cannot start the compiler: %1").arg(firstLines(outcome.errorOutput));

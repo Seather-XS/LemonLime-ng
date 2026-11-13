@@ -263,6 +263,7 @@ DataWidget::DataWidget(QWidget *parent) : QWidget(parent) {
 
 DataWidget::~DataWidget() {
 	if (generateThread) {
+		generator->cancel();
 		generateThread->wait();
 		delete generateThread;
 	}
@@ -337,7 +338,7 @@ void DataWidget::buildUi() {
 	form->addRow(QString(), sampleRow);
 
 	subtaskBox = new QCheckBox(tr("Configure by Subtask"), settingsBox);
-	subtaskBox->setToolTip(tr("One test point per subtask; a later subtask only scores when the earlier ones pass."));
+	subtaskBox->setToolTip(tr("One test point per subtask; each subtask is scored independently."));
 	subtaskNamingBox = new QCheckBox(tr("Name Files by Subtask"), settingsBox);
 	subtaskNamingBox->setToolTip(tr("\"<subid>\" becomes usable and \"<testid>\" counts within each subtask. "
 	                                "Otherwise the test points are numbered in generation order."));
@@ -376,12 +377,18 @@ void DataWidget::buildUi() {
 	noInputBox->setToolTip(tr("Create an empty input file without running gen.cpp."));
 	noOutputBox = new QCheckBox(tr("No output file needed"), settingsBox);
 	noOutputBox->setToolTip(tr("Create an empty output file without compiling or running sol.cpp."));
+	disableSolutionTleMleBox = new QCheckBox(tr("Do not check TLE/MLE"), settingsBox);
+	disableSolutionTleMleBox->setToolTip(
+	    tr("Run sol.cpp without the task time and memory limits. Runtime errors are still treated as "
+	       "exceptions, and the 120-second generation safety timeout still applies."));
 	auto *fileOptionsRow = new QWidget(settingsBox);
 	auto *fileOptionsLayout = new QHBoxLayout(fileOptionsRow);
 	fileOptionsLayout->setContentsMargins(0, 0, 0, 0);
 	fileOptionsLayout->addWidget(noInputBox);
 	fileOptionsLayout->addSpacing(16);
 	fileOptionsLayout->addWidget(noOutputBox);
+	fileOptionsLayout->addSpacing(16);
+	fileOptionsLayout->addWidget(disableSolutionTleMleBox);
 	fileOptionsLayout->addStretch();
 	form->addRow(QString(), fileOptionsRow);
 
@@ -408,6 +415,9 @@ void DataWidget::buildUi() {
 	generateButton = new QPushButton(tr("Generate Data"), right);
 	generateButton->setToolTip(tr("Compile generator/gen.cpp + generator/sol.cpp, run them, and configure "
 	                              "the test cases."));
+	cancelButton = new QPushButton(tr("Terminate Generation"), right);
+	cancelButton->setToolTip(tr("Terminate the current generation process."));
+	cancelButton->setEnabled(false);
 	openFolderButton = new QPushButton(tr("Open generator Folder"), right);
 	editGeneratorButton = new QPushButton(tr("Edit gen.cpp"), right);
 	editGeneratorButton->setToolTip(tr("Open gen.cpp with the default editor (it is created from a template "
@@ -417,6 +427,7 @@ void DataWidget::buildUi() {
 	regenerateButton = new QPushButton(tr("Regenerate Selected"), right);
 	regenerateButton->setToolTip(tr("Drag over the rows below to select test points, then regenerate them."));
 	buttonBar->addWidget(generateButton);
+	buttonBar->addWidget(cancelButton);
 	buttonBar->addWidget(openFolderButton);
 	buttonBar->addWidget(editGeneratorButton);
 	buttonBar->addWidget(editSolutionButton);
@@ -463,6 +474,7 @@ void DataWidget::buildUi() {
 	connect(inputSuffixEdit, &QLineEdit::textChanged, this, &DataWidget::updateParameterState);
 	connect(noInputBox, &QCheckBox::toggled, this, &DataWidget::updateParameterState);
 	connect(noOutputBox, &QCheckBox::toggled, this, &DataWidget::updateParameterState);
+	connect(disableSolutionTleMleBox, &QCheckBox::toggled, this, &DataWidget::updateParameterState);
 	connect(overwriteBox, &QCheckBox::toggled, this, [this](bool checked) {
 		if (checked && appendBox->isChecked()) {
 			const QSignalBlocker blocker(appendBox);
@@ -480,6 +492,7 @@ void DataWidget::buildUi() {
 		updateParameterState();
 	});
 	connect(generateButton, &QPushButton::clicked, this, &DataWidget::generateClicked);
+	connect(cancelButton, &QPushButton::clicked, this, &DataWidget::cancelGeneration);
 	connect(openFolderButton, &QPushButton::clicked, this, &DataWidget::openGeneratorFolder);
 	connect(editGeneratorButton, &QPushButton::clicked, this, &DataWidget::openGeneratorFile);
 	connect(editSolutionButton, &QPushButton::clicked, this, &DataWidget::openSolutionFile);
@@ -500,6 +513,8 @@ void DataWidget::retranslate() {
 	caseCountLabel->setText(tr("Test Point Count"));
 	sampleCountLabel->setText(tr("Sample Count"));
 	generateButton->setText(tr("Generate Data"));
+	cancelButton->setText(tr("Terminate Generation"));
+	cancelButton->setToolTip(tr("Terminate the current generation process."));
 	openFolderButton->setText(tr("Open generator Folder"));
 	editGeneratorButton->setText(tr("Edit gen.cpp"));
 	editSolutionButton->setText(tr("Edit sol.cpp"));
@@ -508,6 +523,10 @@ void DataWidget::retranslate() {
 	noInputBox->setToolTip(tr("Create an empty input file without running gen.cpp."));
 	noOutputBox->setText(tr("No output file needed"));
 	noOutputBox->setToolTip(tr("Create an empty output file without compiling or running sol.cpp."));
+	disableSolutionTleMleBox->setText(tr("Do not check TLE/MLE"));
+	disableSolutionTleMleBox->setToolTip(
+	    tr("Run sol.cpp without the task time and memory limits. Runtime errors are still treated as "
+	       "exceptions, and the 120-second generation safety timeout still applies."));
 
 	if (resultTable)
 		resultTable->setHorizontalHeaderLabels(columnLabels());
@@ -986,6 +1005,7 @@ void DataWidget::regenerateTests(const QList<int> &indices) {
 	generateOk = false;
 	currentDetailRow = -1;
 	generateButton->setEnabled(false);
+	cancelButton->setEnabled(true);
 	openFolderButton->setEnabled(false);
 	editGeneratorButton->setEnabled(false);
 	editSolutionButton->setEnabled(false);
@@ -1001,6 +1021,7 @@ void DataWidget::regenerateTests(const QList<int> &indices) {
 	setStatus(message);
 	emit statusChanged(message);
 
+	generator->resetCancellation();
 	generateThread = QThread::create([this] { generateOk = generator->run(pendingOptions, &pendingResult); });
 	connect(generateThread, &QThread::finished, this, &DataWidget::generateFinished);
 	generateThread->start();
@@ -1043,6 +1064,7 @@ DataGenerator::Options DataWidget::uiOptions() const {
 	options.sampleSuffix = sampleSuffixEdit->text().trimmed();
 	options.noInputFile = noInputBox->isChecked();
 	options.noOutputFile = noOutputBox->isChecked();
+	options.disableSolutionTleMleCheck = disableSolutionTleMleBox->isChecked();
 	options.subtaskMode = subtaskBox->isChecked();
 	bool caseCountOk = false;
 	const int caseCount = caseCountEdit->text().trimmed().toInt(&caseCountOk);
@@ -1091,6 +1113,7 @@ void DataWidget::loadConfigFor(Task *task) {
 	const QSignalBlocker suffixBlocker(sampleSuffixEdit);
 	const QSignalBlocker noInputBlocker(noInputBox);
 	const QSignalBlocker noOutputBlocker(noOutputBox);
+	const QSignalBlocker disableSolutionTleMleBlocker(disableSolutionTleMleBox);
 	const QSignalBlocker overwriteBlocker(overwriteBox);
 	const QSignalBlocker appendBlocker(appendBox);
 
@@ -1101,6 +1124,7 @@ void DataWidget::loadConfigFor(Task *task) {
 	sampleSuffixEdit->setText(options.sampleSuffix);
 	noInputBox->setChecked(options.noInputFile);
 	noOutputBox->setChecked(options.noOutputFile);
+	disableSolutionTleMleBox->setChecked(options.disableSolutionTleMleCheck);
 	subtaskBox->setChecked(options.subtaskMode);
 	subtaskNamingBox->setChecked(options.subtaskNaming);
 	sampleSpin->setValue(options.sampleCount);
@@ -1147,6 +1171,13 @@ bool DataWidget::collectOptions(Task *task, DataGenerator::Options *options, QSt
 	options->taskDirectory = Settings::dataPath() + task->getDirectoryName();
 	options->compileTimeLimit = settings ? settings->getCompileTimeLimit() : 10000;
 	options->runTimeLimit = runTimeLimit;
+	options->solutionTimeLimit = task->getDefaultTimeLimit();
+	if (options->solutionTimeLimit <= 0)
+		options->solutionTimeLimit = settings ? settings->getDefaultTimeLimit() : 1000;
+	options->solutionMemoryLimit = task->getDefaultMemoryLimit();
+	if (options->solutionMemoryLimit <= 0)
+		options->solutionMemoryLimit = settings ? settings->getDefaultMemoryLimit() : 128;
+	options->extraTimeRatio = settings ? settings->getDefaultExtraTimeRatio() : 0.0;
 	options->interactionTask = task->getTaskType() == Task::Interaction;
 	if (options->interactionTask) {
 		const QString taskName = task->getDirectoryName();
@@ -1255,6 +1286,7 @@ void DataWidget::generateClicked() {
 	pendingTaskDirectory = task->getDirectoryName();
 	currentDetailRow = -1;
 	generateButton->setEnabled(false);
+	cancelButton->setEnabled(true);
 	openFolderButton->setEnabled(false);
 	editGeneratorButton->setEnabled(false);
 	editSolutionButton->setEnabled(false);
@@ -1262,6 +1294,7 @@ void DataWidget::generateClicked() {
 	setStatus(tr("Generating ..."));
 	emit statusChanged(tr("Generating ..."));
 
+	generator->resetCancellation();
 	generateThread = QThread::create([this] { generateOk = generator->run(pendingOptions, &pendingResult); });
 	connect(generateThread, &QThread::finished, this, &DataWidget::generateFinished);
 	generateThread->start();
@@ -1275,6 +1308,7 @@ void DataWidget::generateFinished() {
 		thread->deleteLater();
 
 	generateButton->setEnabled(currentTask() != nullptr);
+	cancelButton->setEnabled(false);
 	openFolderButton->setEnabled(currentTask() != nullptr);
 	editGeneratorButton->setEnabled(currentTask() != nullptr);
 	editSolutionButton->setEnabled(currentTask() != nullptr);
@@ -1283,6 +1317,12 @@ void DataWidget::generateFinished() {
 
 	if (! generateOk) {
 		saveResultStatuses();
+		if (pendingResult.cancelled) {
+			setStatus(tr("Generation cancelled."));
+			emit statusChanged(tr("Generation cancelled."));
+			return;
+		}
+
 		setStatus(tr("Generation failed."));
 		emit statusChanged(tr("Generation failed: %1").arg(pendingResult.error));
 		QMessageBox::warning(this, tr("Generate Data"), pendingResult.error);
@@ -1331,8 +1371,7 @@ void DataWidget::generateFinished() {
 	const bool append = pendingOptions.writeMode == DataGenerator::Options::WriteMode::Append;
 	const int before = task->getTestCaseList().size();
 
-	DataGenerator::applyToTask(task, pendingResult, pendingOptions.subtaskMode, timeLimit, memoryLimit,
-	                           append);
+	DataGenerator::applyToTask(task, pendingResult, timeLimit, memoryLimit, append);
 
 	const int configured = task->getTestCaseList().size();
 
@@ -1352,6 +1391,21 @@ void DataWidget::generateFinished() {
 
 	saveResultStatuses();
 	emit contestModified();
+}
+
+void DataWidget::cancelGeneration() {
+	if (! generateThread)
+		return;
+
+	if (! generateThread->isRunning()) {
+		cancelButton->setEnabled(false);
+		return;
+	}
+
+	cancelButton->setEnabled(false);
+	generator->cancel();
+	setStatus(tr("Cancelling generation..."));
+	emit statusChanged(tr("Cancelling generation..."));
 }
 
 void DataWidget::openGeneratorFile() { openSourceFile(QStringLiteral("gen")); }
