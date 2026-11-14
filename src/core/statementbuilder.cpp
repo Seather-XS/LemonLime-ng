@@ -109,6 +109,13 @@ namespace {
 
 \providecommand{\statementtableskip}{\bigskipamount}
 \providecommand{\statementoverviewtableskip}{0.6em}
+% 导览区表格（题目总览表 / 提交源程序文件名 / 编译选项）里代码的字号。
+% 构建器会按所选代码字体在导言区覆盖它，留空表示与正文一致。
+\providecommand{\statementoverviewcodesize}{}
+\newcommand{\statementoverviewtextttsetup}{%
+  \let\statementoverviewtexttt\texttt
+  \renewcommand{\texttt}[1]{\statementoverviewcodesize\statementoverviewtexttt{##1}}%
+}
 )STMT";
 	}
 
@@ -832,13 +839,16 @@ namespace {
 		for (int i = 1; i < renderedRows.size(); i++)
 			bodyText.append(renderedRows.at(i) + QStringLiteral(" \\\\ ") + separators.at(i));
 
-		const QString onePage = QStringLiteral("\\begingroup\\statementtablestrut{0.30em}%\n"
-		                                       "\\begin{tabularx}{\\textwidth}{%1}\n\\hline\n%2 \\\\ %3\n%4\n"
+		// 导览区表格的基线偏移量：中文字形在基线上方比下方高出一截，略微压低才显得居中。
+		const QString overviewPrologue = QStringLiteral("\\begingroup\\statementtablestrut{0.375em}%\n"
+		                                                "\\statementoverviewtextttsetup\n");
+		const QString onePage = overviewPrologue +
+		                        QStringLiteral("\\begin{tabularx}{\\textwidth}{%1}\n\\hline\n%2 \\\\ %3\n%4\n"
 		                                       "\\end{tabularx}\n\\endgroup")
 		                            .arg(overviewTableSpec, header, separators.first(), bodyText.join(QChar('\n')));
 		const QString multiPage =
-		    QStringLiteral("\\begingroup\\statementtablestrut{0.30em}%\n"
-		                   "\\setlength{\\LTleft}{\\fill}\\setlength{\\LTright}{\\fill}%\n"
+		    overviewPrologue +
+		    QStringLiteral("\\setlength{\\LTleft}{\\fill}\\setlength{\\LTright}{\\fill}%\n"
 		                   "\\setlength{\\LTpre}{0pt}\\setlength{\\LTpost}{0pt}%\n"
 		                   "\\begin{longtable}{%1}\n\\hline\n%2 \\\\ %3\n\\endfirsthead\n\\hline\n%2 \\\\ %3\n"
 		                   "\\endhead\n%4\n\\end{longtable}\n\\endgroup")
@@ -1282,6 +1292,8 @@ namespace {
 		if (codeFont.isEmpty() || codeFont.compare(QStringLiteral("Fira Mono"), Qt::CaseInsensitive) == 0) {
 			preamble += QStringLiteral("\\setmonofont[Path=%1, BoldFont={FiraMono-Medium-2.ttf}]{FiraMono-Regular-3.ttf}\n")
 			                .arg(root + QStringLiteral("/fonts/"));
+			// Fira Mono 的字面比正文大一圈，导览区表格里改用小一号字号才不会挤到边框上。
+			preamble += QStringLiteral("\\renewcommand{\\statementoverviewcodesize}{\\small}\n");
 		} else if (codeFont.compare(QStringLiteral("Consolas"), Qt::CaseInsensitive) == 0) {
 			preamble += QStringLiteral("\\setmonofont{Consolas}\n");
 		} else {

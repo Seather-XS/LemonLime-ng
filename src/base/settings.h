@@ -80,6 +80,7 @@ class Settings {
 	int getFileSizeLimit() const;
 	int getRejudgeTimes() const;
 	int getMaxJudgingThreads() const;
+	int getDuipaiAttemptLimit() const;
 	bool getRequireReturnZero() const;
 	bool getAutoDeleteAppLogsAfterJudging() const;
 	double getDefaultExtraTimeRatio() const;
@@ -103,6 +104,7 @@ class Settings {
 	void setFileSizeLimit(int);
 	void setRejudgeTimes(int);
 	void setMaxJudgingThreads(int);
+	void setDuipaiAttemptLimit(int);
 	void setRequireReturnZero(bool);
 	void setAutoDeleteAppLogsAfterJudging(bool);
 	void setDefaultInputFileExtension(const QString &);
@@ -138,6 +140,7 @@ class Settings {
 	static int upperBoundForMemoryLimit();
 	static int upperBoundForFileSizeLimit();
 	static int upperBoundForRejudgeTimes();
+	static int upperBoundForDuipaiAttemptLimit();
 	static double upperBoundForExtraTimeRatio();
 	static QString dataPath();
 	static QString sourcePath();
@@ -162,6 +165,7 @@ class Settings {
 	int fileSizeLimit{};
 	int rejudgeTimes{};
 	int maxJudgingThreads{};
+	int duipaiAttemptLimit{};
 	bool requireReturnZero{true};
 	bool autoDeleteAppLogsAfterJudging{true};
 	double defaultExtraTimeRatio{};

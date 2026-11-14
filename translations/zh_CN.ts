@@ -2218,6 +2218,21 @@ Depends: </source>
         <source>Delete AppData logs after judging contestant code</source>
         <translation>测试选手代码后自动删除 AppData 日志</translation>
     </message>
+    <message>
+        <location filename="../src/forms/generalsettings.ui" line="790"/>
+        <source>Max Stress-Test Rounds</source>
+        <translation>对拍组数上限</translation>
+    </message>
+    <message>
+        <location filename="../src/forms/generalsettings.ui" line="794"/>
+        <source>A test point is regenerated until its strength reaches the threshold; 0 means no limit, at most 127.</source>
+        <translation>测试点强度不够时会重新生成一组数据，直到达到阈值；0 表示无上限，最高 127。</translation>
+    </message>
+    <message>
+        <location filename="../src/generalsettings.cpp" line="143"/>
+        <source>Empty maximum stress-test rounds!</source>
+        <translation>对拍组数上限为空！</translation>
+    </message>
 </context>
 <context>
     <name>JudgingDialog</name>
@@ -5178,6 +5193,86 @@ p, li { white-space: pre-wrap; }
         <source>%1 file(s) already exist in data/ or down/ (%2). Turn on "Overwrite the existing test cases" to remove them, or change the file name prefix.</source>
         <translation>data/ 或 down/ 里已有 %1 个同名文件（%2）。勾选「覆盖原有测试点设置」可以清掉它们，或者修改文件名前缀。</translation>
     </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>Wrong solutions are only checked for traditional tasks with input and answer files; skipping them.</source>
+        <translation>只有带输入与答案文件的传统题才检测错解，已跳过。</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>The wrong solution %1 does not exist.</source>
+        <translation>错解 %1 不存在。</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>%1: cannot clear the temporary output file.</source>
+        <translation>%1：无法清理临时输出文件。</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>%1: %2 (+%3)</source>
+        <translation>%1：%2（+%3）</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>Test point strength %1 / %2, below the threshold %3.</source>
+        <translation>该测试点强度 %1 / %2，低于阈值 %3。</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>Strength below the threshold; generating another set of %1 (attempt %2) ...</source>
+        <translation>强度低于阈值，正在为 %1 重新生成一组数据（第 %2 次）...</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>Generating another set of %1 (%2) ...</source>
+        <translation>正在为 %1 重新生成一组数据（%2）...</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>The strength stayed below the threshold for %1 attempt(s).</source>
+        <translation>连续 %1 次生成的强度都低于阈值。</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>Removed %1: strength %2 / %3.</source>
+        <translation>已删除 %1：强度 %2 / %3。</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>%1 test point(s) are below the strength threshold and were removed: %2</source>
+        <translation>有 %1 个测试点强度不足，数据已删除：%2</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>Checking wrong solution %1 ...</source>
+        <translation>正在检测错解 %1 ...</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>Accepted</source>
+        <translation>答案正确</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>Wrong Answer</source>
+        <translation>答案错误</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>Runtime Error</source>
+        <translation>运行时错误</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>Time Limit Exceeded</source>
+        <translation>超过时间限制</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>Memory Limit Exceeded</source>
+        <translation>超过空间限制</translation>
+    </message>
 </context>
 <context>
     <name>DataWidget</name>
@@ -5323,8 +5418,18 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>
-        <source>Compile generator/gen.cpp + generator/sol.cpp, run them, and configure the test cases.</source>
-        <translation>编译 generator/gen.cpp 与 generator/sol.cpp，运行并配置测试点。</translation>
+        <source>Compile generator/gen.cpp + generator/sol.cpp, run them, and configure the test cases. Wrong solutions are not used.</source>
+        <translation>编译 generator/gen.cpp 与 generator/sol.cpp，运行并配置测试点，不使用错解对拍。</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Compile and run the generator and the model solution, then keep a test point only when the summed weight of the wrong solutions that behaved as required reaches the pass threshold.</source>
+        <translation>编译并运行生成器与标程，然后用错解对拍：只有表现符合要求的错解权重之和达到通过阈值时，测试点才会被保留。</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Add at least one wrong solution first; the test points are only kept when the wrong solutions behave as required.</source>
+        <translation>请先添加至少一个错解；只有错解表现符合要求时，测试点才会被保留。</translation>
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>
@@ -5430,6 +5535,51 @@ p, li { white-space: pre-wrap; }
         <location filename="../src/datawidget.cpp"/>
         <source>Edit sol.cpp</source>
         <translation>编辑 sol.cpp</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Add to Test</source>
+        <translation>添加到测试</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Copy sol.cpp into the std contestant of the system region so it can be judged, adding the required file input/output first.</source>
+        <translation>把 sol.cpp 复制到 system 赛区的 std 选手目录，以便直接评测；需要文件读写时会自动加上。</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Answers-only tasks take answer files, so sol.cpp cannot be added.</source>
+        <translation>提交答案题使用答案文件，不能把 sol.cpp 加入选手目录。</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>generator/sol.cpp does not exist yet.</source>
+        <translation>generator/sol.cpp 还不存在。</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Cannot read %1</source>
+        <translation>无法读取 %1</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>generator/sol.cpp is empty.</source>
+        <translation>generator/sol.cpp 是空的。</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>%1 already exists. Replace it?</source>
+        <translation>%1 已存在，要替换吗？</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Cannot write %1</source>
+        <translation>无法写入 %1</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Added sol.cpp to %1</source>
+        <translation>已把 sol.cpp 加入 %1</translation>
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>
@@ -5578,13 +5728,13 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>
-        <source>Regenerate Selected</source>
-        <translation>重新生成选中项</translation>
+        <source>Regenerate Selected (%1)</source>
+        <translation>重新生成选中项（%1）</translation>
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>
-        <source>Drag over the rows below to select test points, then regenerate them.</source>
-        <translation>在下方表格中拖动选中若干测试点，再点这里重新生成它们。</translation>
+        <source>Compile and run the generator and the model solution only for the %1 selected test point(s) below, without checking wrong solutions.</source>
+        <translation>只重新编译并运行生成器与标程，重跑下方选中的 %1 个测试点，不使用错解对拍。</translation>
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>
@@ -5605,6 +5755,169 @@ p, li { white-space: pre-wrap; }
         <location filename="../src/datawidget.cpp"/>
         <source>Regenerate the selected data</source>
         <translation>重新生成选中的数据</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Wrong Solutions</source>
+        <translation>错解对拍</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>New Wrong Solution</source>
+        <translation>新建错解</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Remove Wrong Solution</source>
+        <translation>删除错解</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Remove &quot;%1&quot; and delete its program files from the generator folder? Choose &quot;No&quot; to keep the files and remove the entry only.</source>
+        <translation>移除「%1」并同时删除 generator 目录中的程序文件？选择「否」只移除条目并保留文件。</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>The program files could not all be deleted; remove them from the generator folder manually.</source>
+        <translation>程序文件未能全部删除，请手动从 generator 目录中删除。</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Pass threshold</source>
+        <translation>通过阈值</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Max strength %1</source>
+        <translation>强度上限 %1</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Name</source>
+        <translation>名字</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Weight</source>
+        <translation>权重</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Rename</source>
+        <translation>更改名字</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Requirements</source>
+        <translation>设定要求</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Edit Program</source>
+        <translation>编辑程序</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Wrong Solution %1</source>
+        <translation>错解 %1</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Rename Wrong Solution</source>
+        <translation>更改错解名字</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Display name:</source>
+        <translation>显示名字：</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Cannot create %1.</source>
+        <translation>无法创建 %1。</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>A test point is kept only when the summed weight of the wrong solutions that behaved as required reaches this threshold; otherwise the set is removed and generated again.</source>
+        <translation>只有该测试点里按要求发挥的错解权重之和达到这个阈值，生成的数据才会保留；否则这组数据会被删掉并重新生成。</translation>
+    </message>
+</context>
+<context>
+    <name>WrongRequirementDialog</name>
+    <message>
+        <location filename="../src/wrongrequirementdialog.cpp"/>
+        <source>Wrong Solution Requirements (%1, weight %2)</source>
+        <translation>错解要求（%1，权重 %2）</translation>
+    </message>
+    <message>
+        <location filename="../src/wrongrequirementdialog.cpp"/>
+        <source>Checked verdicts count as matched. Check all of them to accept any result; the weight of this wrong solution is earned only when its result is one of the checked ones.</source>
+        <translation>勾选的状态算作符合要求，全部勾选表示不限。只有该测试点上这个错解的结果属于勾选的状态，才计入它的权重。</translation>
+    </message>
+    <message>
+        <location filename="../src/wrongrequirementdialog.cpp"/>
+        <source>Test Point</source>
+        <translation>测试点</translation>
+    </message>
+    <message>
+        <location filename="../src/wrongrequirementdialog.cpp"/>
+        <source>Check All</source>
+        <translation>全选</translation>
+    </message>
+    <message>
+        <location filename="../src/wrongrequirementdialog.cpp"/>
+        <source>Uncheck All</source>
+        <translation>全不选</translation>
+    </message>
+    <message>
+        <location filename="../src/wrongrequirementdialog.cpp"/>
+        <source>Invert</source>
+        <translation>反选</translation>
+    </message>
+    <message>
+        <location filename="../src/wrongrequirementdialog.cpp"/>
+        <source>Select one or more test points, then click &quot;Modify Selected&quot; to choose which verdicts count as matched. Check All, Uncheck All and Invert apply to the selected test points, or to all of them when nothing is selected.</source>
+        <translation>先选择一个或多个测试点，再点击「修改选中」设置哪些状态算作符合要求。「全选」「全不选」「反选」作用于选中的测试点，没有选中时作用于全部测试点。</translation>
+    </message>
+    <message>
+        <location filename="../src/wrongrequirementdialog.cpp"/>
+        <source>Applying to %1 test point(s).</source>
+        <translation>将应用到 %1 个测试点。</translation>
+    </message>
+    <message>
+        <location filename="../src/wrongrequirementdialog.cpp"/>
+        <source>Input</source>
+        <translation>输入</translation>
+    </message>
+    <message>
+        <location filename="../src/wrongrequirementdialog.cpp"/>
+        <source>Output</source>
+        <translation>输出</translation>
+    </message>
+    <message>
+        <location filename="../src/wrongrequirementdialog.cpp"/>
+        <source>Requirement</source>
+        <translation>要求</translation>
+    </message>
+    <message>
+        <location filename="../src/wrongrequirementdialog.cpp"/>
+        <source>None</source>
+        <translation>无</translation>
+    </message>
+    <message>
+        <location filename="../src/wrongrequirementdialog.cpp"/>
+        <source>The weight is earned on this test point when the wrong solution ends with one of the listed verdicts; &quot;None&quot; never matches.</source>
+        <translation>当错解在该测试点上的结果属于列出的状态时，才计入它的权重；「无」表示永不匹配。</translation>
+    </message>
+    <message>
+        <location filename="../src/wrongrequirementdialog.cpp"/>
+        <source>Modify Selected</source>
+        <translation>修改选中</translation>
+    </message>
+    <message>
+        <location filename="../src/wrongrequirementdialog.cpp"/>
+        <source>Modify Requirements</source>
+        <translation>修改要求</translation>
     </message>
 </context>
 </TS>

@@ -7,6 +7,7 @@
 #pragma once
 
 #include <QList>
+#include <QMap>
 #include <QObject>
 #include <QProcessEnvironment>
 #include <QString>
@@ -20,6 +21,25 @@ class DataGenerator : public QObject {
 
   public:
 	enum Stage { InputStage = 0, OutputStage = 1 };
+
+	struct WrongSolution {
+		enum Verdict {
+			Accepted = 0,
+			WrongAnswer,
+			RuntimeError,
+			TimeLimitExceeded,
+			MemoryLimitExceeded,
+			VerdictCount
+		};
+
+		QString name;
+		QString sourcePath;
+		int weight{100};
+		// Bitmask of Verdict per test key ("data/<file name>"); a missing key means no restriction.
+		QMap<QString, int> requirements;
+
+		int requirementFor(const QString &testKey) const;
+	};
 
 	struct Options {
 		enum class WriteMode { None, Overwrite, Append };
@@ -52,6 +72,9 @@ class DataGenerator : public QObject {
 		int solutionTimeLimit{1000};
 		int solutionMemoryLimit{128};
 		double extraTimeRatio{};
+		QList<WrongSolution> wrongSolutions;
+		int wrongThreshold{0}; // 0 means the sum of all weights
+		int attemptLimit{0};   // max sets generated per test point; 0 means no limit
 	};
 
 	struct Group {
@@ -73,6 +96,7 @@ class DataGenerator : public QObject {
 		QString error;
 		QList<Group> groups;
 		QStringList sampleAnswers;
+		QStringList weakTests; // test points below the strength threshold; their data was removed
 
 		int testCount() const;
 	};
@@ -93,9 +117,16 @@ class DataGenerator : public QObject {
 
 	static QString generatorTemplate();
 	static QString solutionTemplate();
+	static QString wrongTemplate(const QString &baseName);
 	static bool ensureGeneratorTemplate(const QString &taskDirectory);
 	static bool ensureSolutionTemplate(const QString &taskDirectory);
+	static bool ensureWrongTemplate(const QString &taskDirectory, const QString &baseName);
+	static bool removeWrongSolutionFiles(const QString &taskDirectory, const QString &baseName);
 	static QString sourceFile(const QString &taskDirectory, const QString &baseName);
+
+	static QString wrongVerdictName(int verdict);
+	static int allWrongVerdicts();
+	static QString testKey(const QString &folder, const QString &fileName);
 
 	static QString configPath(const QString &taskDirectory);
 	static bool loadConfig(const QString &taskDirectory, Options *options);
@@ -117,8 +148,12 @@ class DataGenerator : public QObject {
   private:
 	void log(const QString &message);
 	void setStatus(const QString &message);
+	bool checkWrongSolutions(const Options &options, const QList<QString> &executables, const QString &testKey,
+	                         const QString &inputPath, const QString &answerPath, const QString &sandboxDir,
+	                         const QProcessEnvironment &environment, int *strength, int *total,
+	                         QStringList *details);
 	std::atomic<bool> cancellationRequested{false};
 	bool compile(const Options &options, const QString &sourceFile, const QString &baseName,
-	             const QString &excludeBase, const QString &sandbox, const std::atomic<bool> &stopFlag,
+	             const QStringList &otherBaseNames, const QString &sandbox, const std::atomic<bool> &stopFlag,
 	             QString *error);
 };

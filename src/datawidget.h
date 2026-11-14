@@ -14,6 +14,7 @@ class Contest;
 class Settings;
 class Task;
 class QCheckBox;
+class QGroupBox;
 class QLabel;
 class QLineEdit;
 class QListWidget;
@@ -31,6 +32,7 @@ class DataWidget : public QWidget {
 	~DataWidget();
 	void changeEvent(QEvent *) override;
 	void showEvent(QShowEvent *) override;
+	bool eventFilter(QObject *watched, QEvent *event) override;
 
 	void setContest(Contest *);
 	void setSettings(Settings *);
@@ -43,16 +45,17 @@ class DataWidget : public QWidget {
   private slots:
 	void taskSelectionChanged();
 	void generateClicked();
+	void wrongGenerateClicked();
 	void cancelGeneration();
 	void openGeneratorFolder();
 	void openGeneratorFile();
 	void openSolutionFile();
+	void addToTestClicked();
 	void generateFinished();
 	void saveConfig();
 	void fileStarted(int testIndex, int stage);
 	void fileFinished(int testIndex, int stage, bool ok, const QString &detail);
-	void regenerateSelected();
-	void updateRegenerateState();
+	void updateGenerateButton();
 	void showResultMenu(const QPoint &pos);
 
   private:
@@ -69,8 +72,18 @@ class DataWidget : public QWidget {
 	void saveResultStatuses();
 	void resetRowStates();
 	void resetPlanStates(const QList<int> &indices);
-	void regenerateTests(const QList<int> &indices);
+	void startGeneration(bool useWrongs);
+	void regenerateTests(const QList<int> &indices, bool useWrongs);
 	QList<int> selectedPlanIndices() const;
+	void rebuildWrongTable();
+	void updateWrongTotals();
+	void newWrongSolution();
+	void removeWrongSolution();
+	void renameWrongSolution(int row);
+	void editWrongRequirements(int row);
+	void editWrongSource(int row);
+	QString wrongSourceBase(const DataGenerator::WrongSolution &wrong) const;
+	int wrongWeightSum() const;
 	QStringList columnLabels() const;
 	void openSourceFile(const QString &baseName);
 	DataGenerator::Options uiOptions() const;
@@ -79,7 +92,8 @@ class DataWidget : public QWidget {
 	void scheduleSaveConfig();
 	Task *currentTask() const;
 	Task *taskForDirectory(const QString &directory) const;
-	bool collectOptions(Task *task, DataGenerator::Options *options, QString *error);
+	bool collectOptions(Task *task, DataGenerator::Options *options, QString *error,
+	                    bool includeWrongs = true);
 
 	Contest *curContest{};
 	Settings *settings{};
@@ -103,13 +117,26 @@ class DataWidget : public QWidget {
 	QCheckBox *overwriteBox{};
 	QCheckBox *appendBox{};
 	QPushButton *generateButton{};
+	QPushButton *wrongGenerateButton{};
 	QPushButton *cancelButton{};
 	QPushButton *openFolderButton{};
 	QPushButton *editGeneratorButton{};
 	QPushButton *editSolutionButton{};
-	QPushButton *regenerateButton{};
+	QPushButton *addToTestButton{};
+	QGroupBox *taskBox{};
+	QWidget *rightPanel{};
+	QGroupBox *wrongBox{};
+	QTableWidget *wrongTable{};
+	QPushButton *newWrongButton{};
+	QPushButton *removeWrongButton{};
+	QSpinBox *wrongThresholdSpin{};
+	QLabel *wrongThresholdLabel{};
+	QLabel *wrongTotalLabel{};
+	QGroupBox *resultBox{};
 	QLabel *statusLabel{};
 	QTableWidget *resultTable{};
+
+	QList<DataGenerator::WrongSolution> wrongs;
 
 	QList<DataGenerator::PlannedTest> plan;
 	QList<int> rowStates;
@@ -123,12 +150,16 @@ class DataWidget : public QWidget {
 
 	QThread *generateThread{};
 	bool generateOk{false};
+	bool lastUseWrongs{false};
 	bool pendingPartial{false};
 	QList<int> pendingIndices;
 	QString pendingTaskDirectory;
 	QString configTask;
 	QTimer *configTimer{};
 	bool loadingConfig{false};
+	int wrongTotal{-1};
+	int wrongThresholdIntent{-1};
+	bool wrongThresholdUserSet{false};
 	DataGenerator::Options pendingOptions;
 	DataGenerator::Result pendingResult;
 };

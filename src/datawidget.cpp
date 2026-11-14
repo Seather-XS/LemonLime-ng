@@ -9,15 +9,19 @@
 #include "base/settings.h"
 #include "core/contest.h"
 #include "core/task.h"
+#include "wrongrequirementdialog.h"
 #include <QCheckBox>
 #include <QDesktopServices>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QHash>
 #include <QHeaderView>
+#include <QInputDialog>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -26,6 +30,7 @@
 #include <QMouseEvent>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QSet>
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QTableWidget>
@@ -94,6 +99,112 @@ namespace {
 		return fallback;
 	}
 
+	QString escapeCppLiteral(const QString &text) {
+		QString escaped = text;
+		escaped.replace(QChar('\\'), QStringLiteral("\\\\"));
+		escaped.replace(QChar('"'), QStringLiteral("\\\""));
+		return escaped;
+	}
+
+	// Offset just after the '{' that opens the body of main(), or -1 when there is none.
+	int mainBodyOffset(const QString &source) {
+		static const QRegularExpression mainPattern(QStringLiteral(R"(\bmain\s*\()"));
+		const QRegularExpressionMatch match = mainPattern.match(source);
+
+		if (! match.hasMatch())
+			return -1;
+
+		int depth = 0;
+		int index = match.capturedEnd() - 1;
+
+		for (; index < source.size(); index++) {
+			const QChar ch = source.at(index);
+
+			if (ch == QChar('('))
+				depth++;
+			else if (ch == QChar(')') && --depth == 0) {
+				index++;
+				break;
+			}
+		}
+
+		while (index < source.size()) {
+			const QChar ch = source.at(index);
+
+			if (ch.isSpace()) {
+				index++;
+				continue;
+			}
+
+			if (ch == QChar('/') && index + 1 < source.size() && source.at(index + 1) == QChar('/')) {
+				while (index < source.size() && source.at(index) != QChar('\n'))
+					index++;
+
+				continue;
+			}
+
+			if (ch == QChar('/') && index + 1 < source.size() && source.at(index + 1) == QChar('*')) {
+				index = source.indexOf(QStringLiteral("*/"), index + 2);
+
+				if (index < 0)
+					return -1;
+
+				index += 2;
+				continue;
+			}
+
+			break;
+		}
+
+		if (index >= source.size() || source.at(index) != QChar('{'))
+			return -1;
+
+		return index + 1;
+	}
+
+	// Redirects stdin/stdout at the start of main() so the source works as a contestant submission.
+	QString addFileIo(const QString &source, const QString &inputName, const QString &outputName) {
+		QStringList statements;
+
+		if (! inputName.isEmpty())
+			statements.append(QStringLiteral("std::freopen(\"%1\", \"r\", stdin);").arg(escapeCppLiteral(inputName)));
+
+		if (! outputName.isEmpty())
+			statements.append(
+			    QStringLiteral("std::freopen(\"%1\", \"w\", stdout);").arg(escapeCppLiteral(outputName)));
+
+		const int offset = mainBodyOffset(source);
+
+		if (statements.isEmpty() || offset < 0)
+			return source;
+
+		QString injected;
+
+		for (const QString &statement : statements)
+			injected += QStringLiteral("\n\t") + statement;
+
+		QString result = source;
+		result.insert(offset, injected + QChar('\n'));
+
+		if (QRegularExpression(QStringLiteral(R"(#\s*include\s*[<"]cstdio[>"])")).match(result).hasMatch())
+			return result;
+
+		static const QRegularExpression anyInclude(QStringLiteral(R"(^[ \t]*#[ \t]*include\b.*$)"),
+		                                           QRegularExpression::MultilineOption);
+		int lastInclude = -1;
+		auto matches = anyInclude.globalMatch(result);
+
+		while (matches.hasNext())
+			lastInclude = matches.next().capturedEnd();
+
+		if (lastInclude >= 0)
+			result.insert(lastInclude, QStringLiteral("\n#include <cstdio>"));
+		else
+			result.prepend(QStringLiteral("#include <cstdio>\n\n"));
+
+		return result;
+	}
+
 	// Selects whole 3-column test point groups instead of single cells or whole rows.
 	class GroupTable : public QTableWidget {
 	  public:
@@ -114,6 +225,14 @@ namespace {
 			return selectionModel()->isSelected(index);
 		}
 
+		// Drops the selected groups, e.g. when the blank area around the rows is clicked.
+		void clearGroups() {
+			dragging = false;
+			pressPos = QPoint(-1, -1);
+			anchor = -1;
+			clearSelection();
+		}
+
 	  protected:
 		void mousePressEvent(QMouseEvent *event) override {
 			if (event->button() != Qt::LeftButton) {
@@ -125,8 +244,7 @@ namespace {
 			const int group = index.isValid() ? groupAt(index.row(), index.column() >= 3 ? 1 : 0) : -1;
 
 			if (group < 0) {
-				clearSelection();
-				anchor = -1;
+				clearGroups();
 				event->accept();
 				return;
 			}
@@ -169,6 +287,26 @@ namespace {
 			dragging = false;
 			pressPos = QPoint(-1, -1);
 			QTableWidget::mouseReleaseEvent(event);
+		}
+
+		void mouseDoubleClickEvent(QMouseEvent *event) override {
+			if (event->button() == Qt::LeftButton && ! indexAt(event->pos()).isValid()) {
+				clearGroups();
+				event->accept();
+				return;
+			}
+
+			QTableWidget::mouseDoubleClickEvent(event);
+		}
+
+		void keyPressEvent(QKeyEvent *event) override {
+			if (event->key() == Qt::Key_Escape) {
+				clearGroups();
+				event->accept();
+				return;
+			}
+
+			QTableWidget::keyPressEvent(event);
 		}
 
 	  private:
@@ -281,17 +419,28 @@ void DataWidget::showEvent(QShowEvent *event) {
 	refresh();
 }
 
+bool DataWidget::eventFilter(QObject *watched, QEvent *event) {
+	if ((watched == resultBox || watched == rightPanel || watched == taskBox || watched == taskList) &&
+	    event->type() == QEvent::MouseButtonPress && resultTable &&
+	    static_cast<QMouseEvent *>(event)->button() == Qt::LeftButton)
+		static_cast<GroupTable *>(resultTable)->clearGroups();
+
+	return QWidget::eventFilter(watched, event);
+}
+
 void DataWidget::buildUi() {
 	auto *layout = new QHBoxLayout(this);
 	layout->setContentsMargins(0, 0, 0, 0);
 
 	auto *listBox = new QGroupBox(tr("Tasks"), this);
+	taskBox = listBox;
 	listBox->setMinimumWidth(176);
 	auto *listLayout = new QVBoxLayout(listBox);
 	taskList = new QListWidget(listBox);
 	listLayout->addWidget(taskList);
 
 	auto *right = new QWidget(this);
+	rightPanel = right;
 	auto *rightLayout = new QVBoxLayout(right);
 	rightLayout->setContentsMargins(0, 0, 0, 0);
 
@@ -409,12 +558,58 @@ void DataWidget::buildUi() {
 	writeLayout->addStretch();
 	form->addRow(QString(), writeRow);
 
+	generateButton = new QPushButton(tr("Generate Data"), settingsBox);
+	auto *generateRow = new QWidget(settingsBox);
+	auto *generateLayout = new QHBoxLayout(generateRow);
+	generateLayout->setContentsMargins(0, 0, 0, 0);
+	generateLayout->addWidget(generateButton);
+	generateLayout->addStretch();
+	form->addRow(QString(), generateRow);
+
 	rightLayout->addWidget(settingsBox);
 
+	wrongBox = new QGroupBox(tr("Wrong Solutions"), right);
+	auto *wrongLayout = new QVBoxLayout(wrongBox);
+	auto *wrongBar = new QHBoxLayout();
+	newWrongButton = new QPushButton(tr("New Wrong Solution"), wrongBox);
+	removeWrongButton = new QPushButton(tr("Remove Wrong Solution"), wrongBox);
+	wrongThresholdLabel = new QLabel(tr("Pass threshold"), wrongBox);
+	wrongThresholdSpin = new QSpinBox(wrongBox);
+	wrongThresholdSpin->setRange(1, 100);
+	wrongThresholdSpin->setValue(100);
+	wrongTotalLabel = new QLabel(wrongBox);
+	wrongGenerateButton = new QPushButton(tr("Generate Data"), wrongBox);
+	wrongBar->addWidget(newWrongButton);
+	wrongBar->addWidget(removeWrongButton);
+	wrongBar->addSpacing(16);
+	wrongBar->addWidget(wrongThresholdLabel);
+	wrongBar->addWidget(wrongThresholdSpin);
+	wrongBar->addWidget(wrongTotalLabel);
+	wrongBar->addSpacing(16);
+	wrongBar->addWidget(wrongGenerateButton);
+	wrongBar->addStretch();
+	wrongLayout->addLayout(wrongBar);
+
+	wrongTable = new QTableWidget(wrongBox);
+	wrongTable->setColumnCount(5);
+	wrongTable->setHorizontalHeaderLabels(
+	    {tr("Name"), tr("Weight"), tr("Rename"), tr("Requirements"), tr("Edit Program")});
+	wrongTable->verticalHeader()->setVisible(false);
+	wrongTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+	wrongTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+	wrongTable->setSelectionMode(QAbstractItemView::SingleSelection);
+	wrongTable->setAlternatingRowColors(true);
+	wrongTable->setShowGrid(false);
+	wrongTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+
+	for (int column = 1; column < wrongTable->columnCount(); column++)
+		wrongTable->horizontalHeader()->setSectionResizeMode(column, QHeaderView::ResizeToContents);
+
+	wrongTable->setMinimumHeight(96);
+	wrongLayout->addWidget(wrongTable);
+	rightLayout->addWidget(wrongBox);
+
 	auto *buttonBar = new QHBoxLayout();
-	generateButton = new QPushButton(tr("Generate Data"), right);
-	generateButton->setToolTip(tr("Compile generator/gen.cpp + generator/sol.cpp, run them, and configure "
-	                              "the test cases."));
 	cancelButton = new QPushButton(tr("Terminate Generation"), right);
 	cancelButton->setToolTip(tr("Terminate the current generation process."));
 	cancelButton->setEnabled(false);
@@ -424,20 +619,20 @@ void DataWidget::buildUi() {
 	                                   "when missing)."));
 	editSolutionButton = new QPushButton(tr("Edit sol.cpp"), right);
 	editSolutionButton->setToolTip(tr("Open sol.cpp with the default editor (a skeleton is created when missing)."));
-	regenerateButton = new QPushButton(tr("Regenerate Selected"), right);
-	regenerateButton->setToolTip(tr("Drag over the rows below to select test points, then regenerate them."));
-	buttonBar->addWidget(generateButton);
+	addToTestButton = new QPushButton(tr("Add to Test"), right);
+	addToTestButton->setToolTip(tr("Copy sol.cpp into the std contestant of the system region so it can be judged, "
+	                               "adding the required file input/output first."));
 	buttonBar->addWidget(cancelButton);
 	buttonBar->addWidget(openFolderButton);
 	buttonBar->addWidget(editGeneratorButton);
 	buttonBar->addWidget(editSolutionButton);
-	buttonBar->addWidget(regenerateButton);
+	buttonBar->addWidget(addToTestButton);
 	statusLabel = new QLabel(right);
 	statusLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
 	buttonBar->addWidget(statusLabel, 1);
 	rightLayout->addLayout(buttonBar);
 
-	auto *resultBox = new QGroupBox(tr("Log"), right);
+	resultBox = new QGroupBox(tr("Log"), right);
 	auto *resultLayout = new QVBoxLayout(resultBox);
 	resultTable = new GroupTable(resultBox);
 	resultTable->setColumnCount(6);
@@ -492,13 +687,26 @@ void DataWidget::buildUi() {
 		updateParameterState();
 	});
 	connect(generateButton, &QPushButton::clicked, this, &DataWidget::generateClicked);
+	connect(wrongGenerateButton, &QPushButton::clicked, this, &DataWidget::wrongGenerateClicked);
 	connect(cancelButton, &QPushButton::clicked, this, &DataWidget::cancelGeneration);
 	connect(openFolderButton, &QPushButton::clicked, this, &DataWidget::openGeneratorFolder);
 	connect(editGeneratorButton, &QPushButton::clicked, this, &DataWidget::openGeneratorFile);
 	connect(editSolutionButton, &QPushButton::clicked, this, &DataWidget::openSolutionFile);
-	connect(regenerateButton, &QPushButton::clicked, this, &DataWidget::regenerateSelected);
-	connect(resultTable, &QTableWidget::itemSelectionChanged, this, &DataWidget::updateRegenerateState);
+	connect(addToTestButton, &QPushButton::clicked, this, &DataWidget::addToTestClicked);
+	connect(newWrongButton, &QPushButton::clicked, this, &DataWidget::newWrongSolution);
+	connect(removeWrongButton, &QPushButton::clicked, this, &DataWidget::removeWrongSolution);
+	connect(wrongThresholdSpin, &QSpinBox::valueChanged, this, [this](int value) {
+		wrongThresholdUserSet = true;
+		wrongThresholdIntent = value;
+		scheduleSaveConfig();
+	});
+	connect(wrongTable, &QTableWidget::itemSelectionChanged, this, &DataWidget::updateWrongTotals);
+	connect(resultTable, &QTableWidget::itemSelectionChanged, this, &DataWidget::updateGenerateButton);
 	connect(resultTable, &QTableWidget::customContextMenuRequested, this, &DataWidget::showResultMenu);
+	resultBox->installEventFilter(this);
+	rightPanel->installEventFilter(this);
+	taskBox->installEventFilter(this);
+	taskList->installEventFilter(this);
 	connect(generator, &DataGenerator::fileStarted, this, &DataWidget::fileStarted);
 	connect(generator, &DataGenerator::fileFinished, this, &DataWidget::fileFinished);
 
@@ -512,13 +720,15 @@ void DataWidget::retranslate() {
 
 	caseCountLabel->setText(tr("Test Point Count"));
 	sampleCountLabel->setText(tr("Sample Count"));
-	generateButton->setText(tr("Generate Data"));
+	updateGenerateButton();
 	cancelButton->setText(tr("Terminate Generation"));
 	cancelButton->setToolTip(tr("Terminate the current generation process."));
 	openFolderButton->setText(tr("Open generator Folder"));
 	editGeneratorButton->setText(tr("Edit gen.cpp"));
 	editSolutionButton->setText(tr("Edit sol.cpp"));
-	regenerateButton->setText(tr("Regenerate Selected"));
+	addToTestButton->setText(tr("Add to Test"));
+	addToTestButton->setToolTip(tr("Copy sol.cpp into the std contestant of the system region so it can be judged, "
+	                               "adding the required file input/output first."));
 	noInputBox->setText(tr("No input file needed"));
 	noInputBox->setToolTip(tr("Create an empty input file without running gen.cpp."));
 	noOutputBox->setText(tr("No output file needed"));
@@ -527,6 +737,20 @@ void DataWidget::retranslate() {
 	disableSolutionTleMleBox->setToolTip(
 	    tr("Run sol.cpp without the task time and memory limits. Runtime errors are still treated as "
 	       "exceptions, and the 120-second generation safety timeout still applies."));
+
+	if (wrongBox) {
+		wrongBox->setTitle(tr("Wrong Solutions"));
+		newWrongButton->setText(tr("New Wrong Solution"));
+		removeWrongButton->setText(tr("Remove Wrong Solution"));
+		wrongThresholdLabel->setText(tr("Pass threshold"));
+		wrongThresholdSpin->setToolTip(
+		    tr("A test point is kept only when the summed weight of the wrong solutions that behaved "
+		       "as required reaches this threshold; otherwise the set is removed and generated again."));
+		wrongTable->setHorizontalHeaderLabels(
+		    {tr("Name"), tr("Weight"), tr("Rename"), tr("Requirements"), tr("Edit Program")});
+		rebuildWrongTable();
+		updateWrongTotals();
+	}
 
 	if (resultTable)
 		resultTable->setHorizontalHeaderLabels(columnLabels());
@@ -573,10 +797,11 @@ void DataWidget::refresh() {
 		taskList->setCurrentRow(0);
 
 	const bool hasTask = currentTask() != nullptr;
-	generateButton->setEnabled(hasTask);
+	updateGenerateButton();
 	openFolderButton->setEnabled(hasTask);
 	editGeneratorButton->setEnabled(hasTask);
 	editSolutionButton->setEnabled(hasTask);
+	addToTestButton->setEnabled(hasTask);
 	taskSelectionChanged();
 }
 
@@ -628,11 +853,16 @@ void DataWidget::updateParameterState() {
 	}
 
 	Task *task = currentTask();
-	generateButton->setEnabled(task != nullptr);
+	updateGenerateButton();
 	openFolderButton->setEnabled(task != nullptr);
 	editGeneratorButton->setEnabled(task != nullptr);
 	editSolutionButton->setEnabled(task != nullptr);
+	addToTestButton->setEnabled(task != nullptr);
 
+	if (wrongBox)
+		wrongBox->setEnabled(task != nullptr);
+
+	updateWrongTotals();
 	rebuildResultTable();
 	scheduleSaveConfig();
 }
@@ -689,7 +919,7 @@ void DataWidget::rebuildResultTable(bool force) {
 	currentDetailRow = -1;
 
 	if (tests.isEmpty()) {
-		updateRegenerateState();
+		updateGenerateButton();
 		return;
 	}
 
@@ -795,7 +1025,7 @@ void DataWidget::rebuildResultTable(bool force) {
 	}
 
 	applyStoredStatuses();
-	updateRegenerateState();
+	updateGenerateButton();
 }
 
 void DataWidget::refreshRowLabel(int planIndex) {
@@ -853,7 +1083,8 @@ void DataWidget::showResultMenu(const QPoint &pos) {
 	QMenu menu(this);
 	QAction *regenerate = menu.addAction(tr("Regenerate the selected data"));
 	regenerate->setEnabled(generateThread == nullptr && ! selectedPlanIndices().isEmpty());
-	connect(regenerate, &QAction::triggered, this, &DataWidget::regenerateSelected);
+	connect(regenerate, &QAction::triggered, this,
+	        [this] { regenerateTests(selectedPlanIndices(), lastUseWrongs); });
 	menu.exec(table->viewport()->mapToGlobal(pos));
 }
 
@@ -885,11 +1116,303 @@ QList<int> DataWidget::selectedPlanIndices() const {
 	return indices;
 }
 
-void DataWidget::updateRegenerateState() {
-	if (! regenerateButton)
+void DataWidget::updateGenerateButton() {
+	if (! generateButton)
 		return;
 
-	regenerateButton->setEnabled(generateThread == nullptr && ! selectedPlanIndices().isEmpty());
+	const int count = generateThread ? 0 : selectedPlanIndices().size();
+	const bool hasTask = currentTask() != nullptr && generateThread == nullptr;
+	const bool hasWrongs = hasTask && ! wrongs.isEmpty();
+
+	generateButton->setEnabled(hasTask);
+	generateButton->setText(count == 0 ? tr("Generate Data")
+	                                   : tr("Regenerate Selected (%1)").arg(count));
+	generateButton->setToolTip(
+	    count == 0 ? tr("Compile generator/gen.cpp + generator/sol.cpp, run them, and configure the test cases. "
+	                    "Wrong solutions are not used.")
+	               : tr("Compile and run the generator and the model solution only for the %1 selected test "
+	                    "point(s) below, without checking wrong solutions.")
+	                     .arg(count));
+
+	if (! wrongGenerateButton)
+		return;
+
+	wrongGenerateButton->setEnabled(hasWrongs);
+	wrongGenerateButton->setText(count == 0 ? tr("Generate Data")
+	                                        : tr("Regenerate Selected (%1)").arg(count));
+	wrongGenerateButton->setToolTip(
+	    hasWrongs
+	        ? tr("Compile and run the generator and the model solution, then keep a test point only when the "
+	             "summed weight of the wrong solutions that behaved as required reaches the pass threshold.")
+	        : tr("Add at least one wrong solution first; the test points are only kept when the wrong solutions "
+	             "behave as required."));
+}
+
+int DataWidget::wrongWeightSum() const {
+	int total = 0;
+
+	for (const DataGenerator::WrongSolution &wrong : wrongs)
+		total += wrong.weight;
+
+	return total;
+}
+
+QString DataWidget::wrongSourceBase(const DataGenerator::WrongSolution &wrong) const {
+	return QFileInfo(wrong.sourcePath).completeBaseName();
+}
+
+void DataWidget::updateWrongTotals() {
+	if (! wrongTotalLabel || ! wrongThresholdSpin || ! wrongTable)
+		return;
+
+	const int total = wrongWeightSum();
+	wrongTotal = total;
+
+	// Every wrong solution keeps its own weight: the pass threshold is set by the
+	// user and only follows the total weight until it has been changed by hand.
+	const int maximum = qMax(1, total);
+
+	if (! wrongThresholdUserSet || wrongThresholdIntent < 0)
+		wrongThresholdIntent = maximum;
+	else
+		wrongThresholdIntent = qBound(1, wrongThresholdIntent, maximum);
+
+	wrongTotalLabel->setText(tr("Max strength %1").arg(total));
+
+	{
+		const QSignalBlocker blocker(wrongThresholdSpin);
+		wrongThresholdSpin->setMaximum(maximum);
+		wrongThresholdSpin->setValue(wrongThresholdIntent);
+	}
+
+	const Task *task = currentTask();
+	newWrongButton->setEnabled(task != nullptr);
+	removeWrongButton->setEnabled(task != nullptr && wrongTable->currentRow() >= 0);
+	wrongThresholdSpin->setEnabled(task != nullptr && ! wrongs.isEmpty());
+	updateGenerateButton();
+}
+
+void DataWidget::rebuildWrongTable() {
+	if (! wrongTable)
+		return;
+
+	wrongTable->setRowCount(0);
+	wrongTable->setRowCount(wrongs.size());
+
+	for (int row = 0; row < wrongs.size(); row++) {
+		const DataGenerator::WrongSolution &wrong = wrongs.at(row);
+
+		auto *nameItem = new QTableWidgetItem(wrong.name);
+		nameItem->setToolTip(QDir::toNativeSeparators(wrong.sourcePath));
+		wrongTable->setItem(row, 0, nameItem);
+
+		auto *weight = new QSpinBox(wrongTable);
+		weight->setRange(1, 100);
+		weight->setValue(qBound(1, wrong.weight, 100));
+		wrongTable->setCellWidget(row, 1, weight);
+		connect(weight, &QSpinBox::valueChanged, this, [this, row](int value) {
+			if (row < 0 || row >= wrongs.size())
+				return;
+
+			wrongs[row].weight = value;
+			updateWrongTotals();
+			scheduleSaveConfig();
+		});
+
+		auto *rename = new QPushButton(tr("Rename"), wrongTable);
+		wrongTable->setCellWidget(row, 2, rename);
+		connect(rename, &QPushButton::clicked, this, [this, row] { renameWrongSolution(row); });
+
+		auto *requirements = new QPushButton(tr("Requirements"), wrongTable);
+		wrongTable->setCellWidget(row, 3, requirements);
+		connect(requirements, &QPushButton::clicked, this, [this, row] { editWrongRequirements(row); });
+
+		auto *edit = new QPushButton(tr("Edit Program"), wrongTable);
+		wrongTable->setCellWidget(row, 4, edit);
+		connect(edit, &QPushButton::clicked, this, [this, row] { editWrongSource(row); });
+
+		wrongTable->setRowHeight(row, 30);
+	}
+
+	updateWrongTotals();
+}
+
+void DataWidget::newWrongSolution() {
+	Task *task = currentTask();
+
+	if (! task) {
+		QMessageBox::information(this, tr("Wrong Solutions"), tr("There is no task in this contest day yet."));
+		return;
+	}
+
+	const QString taskDir = Settings::dataPath() + task->getDirectoryName();
+	QSet<QString> used;
+
+	for (const DataGenerator::WrongSolution &wrong : std::as_const(wrongs))
+		used.insert(wrongSourceBase(wrong).toLower());
+
+	int number = 1;
+
+	while (used.contains(QStringLiteral("wrong_%1").arg(number)))
+		number++;
+
+	const QString base = QStringLiteral("wrong_%1").arg(number);
+	const QString name = tr("Wrong Solution %1").arg(number);
+
+	if (! DataGenerator::ensureWrongTemplate(taskDir, base)) {
+		QMessageBox::warning(this, tr("Wrong Solutions"),
+		                     tr("Cannot create %1.")
+		                         .arg(QDir::toNativeSeparators(
+		                             DataGenerator::generatorDirectory(taskDir) + QChar('/') + base +
+		                             QStringLiteral(".cpp"))));
+		return;
+	}
+
+	DataGenerator::WrongSolution wrong;
+	wrong.name = name;
+	wrong.sourcePath = DataGenerator::generatorDirectory(taskDir) + QChar('/') + base + QStringLiteral(".cpp");
+	wrong.weight = 100;
+	wrongs.append(wrong);
+	rebuildWrongTable();
+	wrongTable->setCurrentCell(wrongs.size() - 1, 0);
+	updateWrongTotals();
+	scheduleSaveConfig();
+}
+
+void DataWidget::removeWrongSolution() {
+	const int row = wrongTable ? wrongTable->currentRow() : -1;
+
+	if (row < 0 || row >= wrongs.size())
+		return;
+
+	Task *task = currentTask();
+	const QString base = wrongSourceBase(wrongs.at(row));
+	bool deleteProgram = false;
+
+	if (task && ! base.isEmpty()) {
+		const QMessageBox::StandardButton answer = QMessageBox::question(
+		    this, tr("Remove Wrong Solution"),
+		    tr("Remove \"%1\" and delete its program files from the generator folder? Choose \"No\" to keep "
+		       "the files and remove the entry only.")
+		        .arg(wrongs.at(row).name),
+		    QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel, QMessageBox::Yes);
+
+		if (answer == QMessageBox::Cancel)
+			return;
+
+		deleteProgram = answer == QMessageBox::Yes;
+	}
+
+	wrongs.removeAt(row);
+	rebuildWrongTable();
+	scheduleSaveConfig();
+
+	if (deleteProgram &&
+	    ! DataGenerator::removeWrongSolutionFiles(Settings::dataPath() + task->getDirectoryName(), base))
+		QMessageBox::warning(this, tr("Remove Wrong Solution"),
+		                     tr("The program files could not all be deleted; remove them from the generator "
+		                        "folder manually."));
+}
+
+void DataWidget::renameWrongSolution(int row) {
+	if (row < 0 || row >= wrongs.size())
+		return;
+
+	bool ok = false;
+	const QString name =
+	    QInputDialog::getText(this, tr("Rename Wrong Solution"), tr("Display name:"), QLineEdit::Normal,
+	                          wrongs.at(row).name, &ok)
+	        .trimmed();
+
+	if (! ok || name.isEmpty())
+		return;
+
+	wrongs[row].name = name;
+
+	if (row < wrongTable->rowCount()) {
+		if (QTableWidgetItem *item = wrongTable->item(row, 0))
+			item->setText(name);
+	}
+
+	scheduleSaveConfig();
+}
+
+void DataWidget::editWrongRequirements(int row) {
+	if (row < 0 || row >= wrongs.size())
+		return;
+
+	Task *task = currentTask();
+
+	if (! task)
+		return;
+
+	const DataGenerator::Options options = uiOptions();
+	QString error;
+	const QList<DataGenerator::PlannedTest> tests =
+	    DataGenerator::planTests(options, task->getDirectoryName(), &error);
+
+	if (tests.isEmpty()) {
+		QMessageBox::warning(this, tr("Wrong Solutions"),
+		                     error.isEmpty() ? tr("Cannot plan the test data.") : error);
+		return;
+	}
+
+	QList<WrongRequirementDialog::Row> rows;
+	QHash<int, int> subtaskCounters;
+
+	for (const DataGenerator::PlannedTest &test : tests) {
+		if (test.sample)
+			continue;
+
+		WrongRequirementDialog::Row row;
+		row.key = DataGenerator::testKey(QStringLiteral("data"), test.fileName);
+		row.info = options.subtaskMode
+		               ? QStringLiteral("%1-%2").arg(test.subtask).arg(++subtaskCounters[test.subtask])
+		               : QStringLiteral("#%1").arg(test.testId);
+		row.input = test.fileName + options.inputSuffix;
+		row.output = test.fileName + options.outputSuffix;
+		rows.append(row);
+	}
+
+	WrongRequirementDialog dialog(wrongs.at(row).name, wrongs.at(row).weight, rows, wrongs.at(row).requirements,
+	                             this);
+
+	if (dialog.exec() != QDialog::Accepted)
+		return;
+
+	wrongs[row].requirements = dialog.requirements();
+	scheduleSaveConfig();
+}
+
+void DataWidget::editWrongSource(int row) {
+	if (row < 0 || row >= wrongs.size())
+		return;
+
+	Task *task = currentTask();
+
+	if (! task)
+		return;
+
+	const QString taskDir = Settings::dataPath() + task->getDirectoryName();
+	const QString base = wrongSourceBase(wrongs.at(row));
+	QString path = DataGenerator::sourceFile(taskDir, base);
+
+	if (path.isEmpty())
+		path = wrongs.at(row).sourcePath;
+
+	if (! QFileInfo::exists(path)) {
+		if (! DataGenerator::ensureWrongTemplate(taskDir, base)) {
+			QMessageBox::warning(this, tr("Wrong Solutions"),
+			                     tr("Cannot create %1.").arg(QDir::toNativeSeparators(path)));
+			return;
+		}
+
+		path = DataGenerator::sourceFile(taskDir, base);
+	}
+
+	wrongs[row].sourcePath = path;
+	scheduleSaveConfig();
+	QDesktopServices::openUrl(QUrl::fromLocalFile(path));
 }
 
 void DataWidget::applyStoredStatuses() {
@@ -966,9 +1489,7 @@ void DataWidget::resetPlanStates(const QList<int> &indices) {
 	}
 }
 
-void DataWidget::regenerateSelected() { regenerateTests(selectedPlanIndices()); }
-
-void DataWidget::regenerateTests(const QList<int> &indices) {
+void DataWidget::regenerateTests(const QList<int> &indices, bool useWrongs) {
 	if (generateThread || indices.isEmpty())
 		return;
 
@@ -980,10 +1501,12 @@ void DataWidget::regenerateTests(const QList<int> &indices) {
 	DataGenerator::Options options;
 	QString error;
 
-	if (! collectOptions(task, &options, &error)) {
+	if (! collectOptions(task, &options, &error, useWrongs)) {
 		QMessageBox::warning(this, tr("Generate Data"), error);
 		return;
 	}
+
+	lastUseWrongs = useWrongs;
 
 	QList<int> chosen;
 
@@ -1004,12 +1527,18 @@ void DataWidget::regenerateTests(const QList<int> &indices) {
 	pendingResult = DataGenerator::Result();
 	generateOk = false;
 	currentDetailRow = -1;
+	updateGenerateButton();
 	generateButton->setEnabled(false);
+
+	if (wrongGenerateButton)
+		wrongGenerateButton->setEnabled(false);
+
 	cancelButton->setEnabled(true);
 	openFolderButton->setEnabled(false);
 	editGeneratorButton->setEnabled(false);
 	editSolutionButton->setEnabled(false);
-	regenerateButton->setEnabled(false);
+	addToTestButton->setEnabled(false);
+	wrongBox->setEnabled(false);
 
 	QString message;
 
@@ -1092,6 +1621,11 @@ DataGenerator::Options DataWidget::uiOptions() const {
 		}
 	}
 
+	options.wrongSolutions = wrongs;
+
+	if (wrongThresholdSpin && ! wrongs.isEmpty())
+		options.wrongThreshold = wrongThresholdSpin->value();
+
 	return options;
 }
 
@@ -1139,6 +1673,13 @@ void DataWidget::loadConfigFor(Task *task) {
 
 	caseCountEdit->setText(options.subtaskMode ? counts.join(QChar(','))
 	                                          : QString::number(options.caseCount));
+
+	wrongs = options.wrongSolutions;
+	wrongTotal = -1;
+	wrongThresholdUserSet = options.wrongThreshold > 0;
+	wrongThresholdIntent = options.wrongThreshold > 0 ? options.wrongThreshold : -1;
+	rebuildWrongTable();
+
 	loadingConfig = false;
 }
 
@@ -1166,9 +1707,29 @@ void DataWidget::saveConfig() {
 	DataGenerator::saveConfig(Settings::dataPath() + configTask, uiOptions());
 }
 
-bool DataWidget::collectOptions(Task *task, DataGenerator::Options *options, QString *error) {
+bool DataWidget::collectOptions(Task *task, DataGenerator::Options *options, QString *error,
+                                bool includeWrongs) {
 	*options = uiOptions();
+
+	if (! includeWrongs) {
+		options->wrongSolutions.clear();
+		options->wrongThreshold = 0;
+	}
 	options->taskDirectory = Settings::dataPath() + task->getDirectoryName();
+
+	for (DataGenerator::WrongSolution &wrong : options->wrongSolutions) {
+		if (QFileInfo(wrong.sourcePath).isFile())
+			continue;
+
+		const QString base = QFileInfo(wrong.sourcePath).completeBaseName();
+		const QString found = DataGenerator::sourceFile(options->taskDirectory, base);
+
+		wrong.sourcePath =
+		    found.isEmpty() ? DataGenerator::generatorDirectory(options->taskDirectory) + QChar('/') + base +
+		                          QStringLiteral(".cpp")
+		                    : found;
+	}
+
 	options->compileTimeLimit = settings ? settings->getCompileTimeLimit() : 10000;
 	options->runTimeLimit = runTimeLimit;
 	options->solutionTimeLimit = task->getDefaultTimeLimit();
@@ -1178,6 +1739,7 @@ bool DataWidget::collectOptions(Task *task, DataGenerator::Options *options, QSt
 	if (options->solutionMemoryLimit <= 0)
 		options->solutionMemoryLimit = settings ? settings->getDefaultMemoryLimit() : 128;
 	options->extraTimeRatio = settings ? settings->getDefaultExtraTimeRatio() : 0.0;
+	options->attemptLimit = settings ? settings->getDuipaiAttemptLimit() : 0;
 	options->interactionTask = task->getTaskType() == Task::Interaction;
 	if (options->interactionTask) {
 		const QString taskName = task->getDirectoryName();
@@ -1259,7 +1821,11 @@ bool DataWidget::collectOptions(Task *task, DataGenerator::Options *options, QSt
 	return true;
 }
 
-void DataWidget::generateClicked() {
+void DataWidget::generateClicked() { startGeneration(false); }
+
+void DataWidget::wrongGenerateClicked() { startGeneration(true); }
+
+void DataWidget::startGeneration(bool useWrongs) {
 	if (generateThread)
 		return;
 
@@ -1270,13 +1836,21 @@ void DataWidget::generateClicked() {
 		return;
 	}
 
+	const QList<int> selected = selectedPlanIndices();
+
+	if (! selected.isEmpty()) {
+		regenerateTests(selected, useWrongs);
+		return;
+	}
+
 	QString error;
 
-	if (! collectOptions(task, &pendingOptions, &error)) {
+	if (! collectOptions(task, &pendingOptions, &error, useWrongs)) {
 		QMessageBox::warning(this, tr("Generate Data"), error);
 		return;
 	}
 
+	lastUseWrongs = useWrongs;
 	generateOk = false;
 	pendingResult = DataGenerator::Result();
 	rebuildResultTable(true);
@@ -1286,11 +1860,16 @@ void DataWidget::generateClicked() {
 	pendingTaskDirectory = task->getDirectoryName();
 	currentDetailRow = -1;
 	generateButton->setEnabled(false);
+
+	if (wrongGenerateButton)
+		wrongGenerateButton->setEnabled(false);
+
 	cancelButton->setEnabled(true);
 	openFolderButton->setEnabled(false);
 	editGeneratorButton->setEnabled(false);
 	editSolutionButton->setEnabled(false);
-	regenerateButton->setEnabled(false);
+	addToTestButton->setEnabled(false);
+	wrongBox->setEnabled(false);
 	setStatus(tr("Generating ..."));
 	emit statusChanged(tr("Generating ..."));
 
@@ -1307,12 +1886,13 @@ void DataWidget::generateFinished() {
 	if (thread)
 		thread->deleteLater();
 
-	generateButton->setEnabled(currentTask() != nullptr);
+	updateGenerateButton();
 	cancelButton->setEnabled(false);
 	openFolderButton->setEnabled(currentTask() != nullptr);
 	editGeneratorButton->setEnabled(currentTask() != nullptr);
 	editSolutionButton->setEnabled(currentTask() != nullptr);
-	updateRegenerateState();
+	addToTestButton->setEnabled(currentTask() != nullptr);
+	wrongBox->setEnabled(currentTask() != nullptr);
 	currentDetailRow = -1;
 
 	if (! generateOk) {
@@ -1411,6 +1991,104 @@ void DataWidget::cancelGeneration() {
 void DataWidget::openGeneratorFile() { openSourceFile(QStringLiteral("gen")); }
 
 void DataWidget::openSolutionFile() { openSourceFile(QStringLiteral("sol")); }
+
+void DataWidget::addToTestClicked() {
+	Task *task = currentTask();
+
+	if (! task) {
+		QMessageBox::information(this, tr("Add to Test"), tr("There is no task in this contest day yet."));
+		return;
+	}
+
+	if (task->getTaskType() == Task::AnswersOnly) {
+		QMessageBox::information(this, tr("Add to Test"),
+		                         tr("Answers-only tasks take answer files, so sol.cpp cannot be added."));
+		return;
+	}
+
+	const QString taskDir = Settings::dataPath() + task->getDirectoryName();
+	const QString solutionPath = DataGenerator::sourceFile(taskDir, QStringLiteral("sol"));
+
+	if (solutionPath.isEmpty()) {
+		QMessageBox::warning(this, tr("Add to Test"), tr("generator/sol.cpp does not exist yet."));
+		return;
+	}
+
+	QFile solutionFile(solutionPath);
+
+	if (! solutionFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+		QMessageBox::warning(this, tr("Add to Test"),
+		                     tr("Cannot read %1").arg(QDir::toNativeSeparators(solutionPath)));
+		return;
+	}
+
+	QString source = QString::fromUtf8(solutionFile.readAll());
+	solutionFile.close();
+
+	if (source.trimmed().isEmpty()) {
+		QMessageBox::warning(this, tr("Add to Test"), tr("generator/sol.cpp is empty."));
+		return;
+	}
+
+	const bool needsFileIo = ! task->getStandardInputCheck() || ! task->getStandardOutputCheck();
+	const bool opensFilesAlready = source.contains(QStringLiteral("freopen")) ||
+	                               (! task->getInputFileName().isEmpty() &&
+	                                source.contains(task->getInputFileName()));
+
+	// A source without main() (a snippet, or a different language layout) is copied as-is.
+	if (needsFileIo && ! opensFilesAlready && mainBodyOffset(source) >= 0)
+		source = addFileIo(source, task->getStandardInputCheck() ? QString() : task->getInputFileName(),
+		                   task->getStandardOutputCheck() ? QString() : task->getOutputFileName());
+
+	QString sourceName = task->getSourceFileName().trimmed();
+
+	if (sourceName.isEmpty())
+		sourceName = task->getDirectoryName();
+
+	QString folder = Settings::sourcePath();
+
+	if (curContest && curContest->getRegionEnabled())
+		folder += QStringLiteral("system") + QDir::separator();
+
+	folder += QStringLiteral("std");
+
+	if (task->getSubFolderCheck())
+		folder += QDir::separator() + sourceName;
+
+	const QString target = folder + QDir::separator() + sourceName + QStringLiteral(".cpp");
+
+	if (! QDir().mkpath(folder)) {
+		QMessageBox::warning(this, tr("Add to Test"),
+		                     tr("Cannot create %1").arg(QDir::toNativeSeparators(folder)));
+		return;
+	}
+
+	if (QFileInfo::exists(target) &&
+	    QMessageBox::question(this, tr("Add to Test"),
+	                          tr("%1 already exists. Replace it?").arg(QDir::toNativeSeparators(target)),
+	                          QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+		return;
+
+	const QByteArray data = source.toUtf8();
+	QFile targetFile(target);
+
+	if (! targetFile.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text) ||
+	    targetFile.write(data) != data.size()) {
+		QMessageBox::warning(this, tr("Add to Test"),
+		                     tr("Cannot write %1").arg(QDir::toNativeSeparators(target)));
+		return;
+	}
+
+	targetFile.close();
+
+	if (curContest)
+		curContest->refreshContestantList();
+
+	emit contestModified();
+	const QString message = tr("Added sol.cpp to %1").arg(QDir::toNativeSeparators(target));
+	setStatus(message);
+	emit statusChanged(message);
+}
 
 void DataWidget::openSourceFile(const QString &baseName) {
 	Task *task = currentTask();

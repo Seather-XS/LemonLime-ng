@@ -157,6 +157,8 @@ auto Settings::getRejudgeTimes() const -> int { return rejudgeTimes; }
 
 auto Settings::getMaxJudgingThreads() const -> int { return maxJudgingThreads; }
 
+auto Settings::getDuipaiAttemptLimit() const -> int { return duipaiAttemptLimit; }
+
 auto Settings::getRequireReturnZero() const -> bool { return requireReturnZero; }
 
 auto Settings::getAutoDeleteAppLogsAfterJudging() const -> bool { return autoDeleteAppLogsAfterJudging; }
@@ -227,6 +229,11 @@ void Settings::setRejudgeTimes(int number) {
 void Settings::setMaxJudgingThreads(int number) {
 	maxJudgingThreads = number;
 	DEBUG("Set Max Judging Threads to " + QString::number(number));
+}
+
+void Settings::setDuipaiAttemptLimit(int limit) {
+	duipaiAttemptLimit = limit;
+	DEBUG("Set Duipai Attempt Limit to " + QString::number(limit));
 }
 
 void Settings::setRequireReturnZero(bool required) {
@@ -476,6 +483,7 @@ void Settings::saveSettings() {
 	settings.setValue("FileSizeLimit", fileSizeLimit);
 	settings.setValue("MaximumRejudgeTimes", rejudgeTimes);
 	settings.setValue("MaximumJudgingThreads", maxJudgingThreads);
+	settings.setValue("DuipaiAttemptLimit", duipaiAttemptLimit);
 	settings.setValue("RequireReturnZero", requireReturnZero);
 	settings.setValue("AutoDeleteAppLogsAfterJudging", autoDeleteAppLogsAfterJudging);
 	settings.setValue("DefaultInputFileExtension", defaultInputFileExtension);
@@ -584,6 +592,7 @@ void Settings::loadSettings() {
 	fileSizeLimit = settings.value("FileSizeLimit", 100).toInt();
 	rejudgeTimes = settings.value("MaximumRejudgeTimes", 1).toInt();
 	maxJudgingThreads = settings.value("MaximumJudgingThreads", 1).toInt();
+	duipaiAttemptLimit = settings.value("DuipaiAttemptLimit", 0).toInt();
 	requireReturnZero = settings.value("RequireReturnZero", true).toBool();
 	autoDeleteAppLogsAfterJudging = settings.value("AutoDeleteAppLogsAfterJudging", true).toBool();
 	defaultInputFileExtension = settings.value("DefaultInputFileExtension", "in").toString();
@@ -687,6 +696,8 @@ auto Settings::upperBoundForMemoryLimit() -> int { return 16777216; }
 auto Settings::upperBoundForFileSizeLimit() -> int { return 256 * 1024; }
 
 auto Settings::upperBoundForRejudgeTimes() -> int { return 12; }
+
+auto Settings::upperBoundForDuipaiAttemptLimit() -> int { return 127; }
 
 auto Settings::dataPath() -> QString { return QString("problem") + QDir::separator(); }
 

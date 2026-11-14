@@ -2195,6 +2195,21 @@ Depends: </source>
         <source>Delete AppData logs after judging contestant code</source>
         <translation>Delete AppData logs after judging contestant code</translation>
     </message>
+    <message>
+        <location filename="../src/forms/generalsettings.ui" line="790"/>
+        <source>Max Stress-Test Rounds</source>
+        <translation>Max Stress-Test Rounds</translation>
+    </message>
+    <message>
+        <location filename="../src/forms/generalsettings.ui" line="794"/>
+        <source>A test point is regenerated until its strength reaches the threshold; 0 means no limit, at most 127.</source>
+        <translation>A test point is regenerated until its strength reaches the threshold; 0 means no limit, at most 127.</translation>
+    </message>
+    <message>
+        <location filename="../src/generalsettings.cpp" line="143"/>
+        <source>Empty maximum stress-test rounds!</source>
+        <translation>Empty maximum stress-test rounds!</translation>
+    </message>
 </context>
 <context>
     <name>JudgingDialog</name>
@@ -5142,6 +5157,86 @@ p, li { white-space: pre-wrap; }
         <source>%1 file(s) already exist in data/ or down/ (%2). Turn on "Overwrite the existing test cases" to remove them, or change the file name prefix.</source>
         <translation>%1 file(s) already exist in data/ or down/ (%2). Turn on "Overwrite the existing test cases" to remove them, or change the file name prefix.</translation>
     </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>Wrong solutions are only checked for traditional tasks with input and answer files; skipping them.</source>
+        <translation>Wrong solutions are only checked for traditional tasks with input and answer files; skipping them.</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>The wrong solution %1 does not exist.</source>
+        <translation>The wrong solution %1 does not exist.</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>%1: cannot clear the temporary output file.</source>
+        <translation>%1: cannot clear the temporary output file.</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>%1: %2 (+%3)</source>
+        <translation>%1: %2 (+%3)</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>Test point strength %1 / %2, below the threshold %3.</source>
+        <translation>Test point strength %1 / %2, below the threshold %3.</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>Strength below the threshold; generating another set of %1 (attempt %2) ...</source>
+        <translation>Strength below the threshold; generating another set of %1 (attempt %2) ...</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>Generating another set of %1 (%2) ...</source>
+        <translation>Generating another set of %1 (%2) ...</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>The strength stayed below the threshold for %1 attempt(s).</source>
+        <translation>The strength stayed below the threshold for %1 attempt(s).</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>Removed %1: strength %2 / %3.</source>
+        <translation>Removed %1: strength %2 / %3.</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>%1 test point(s) are below the strength threshold and were removed: %2</source>
+        <translation>%1 test point(s) are below the strength threshold and were removed: %2</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>Checking wrong solution %1 ...</source>
+        <translation>Checking wrong solution %1 ...</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>Accepted</source>
+        <translation>Accepted</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>Wrong Answer</source>
+        <translation>Wrong Answer</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>Runtime Error</source>
+        <translation>Runtime Error</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>Time Limit Exceeded</source>
+        <translation>Time Limit Exceeded</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>Memory Limit Exceeded</source>
+        <translation>Memory Limit Exceeded</translation>
+    </message>
 </context>
 <context>
     <name>DataWidget</name>
@@ -5287,8 +5382,18 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>
-        <source>Compile generator/gen.cpp + generator/sol.cpp, run them, and configure the test cases.</source>
-        <translation>Compile generator/gen.cpp + generator/sol.cpp, run them, and configure the test cases.</translation>
+        <source>Compile generator/gen.cpp + generator/sol.cpp, run them, and configure the test cases. Wrong solutions are not used.</source>
+        <translation>Compile generator/gen.cpp + generator/sol.cpp, run them, and configure the test cases. Wrong solutions are not used.</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Compile and run the generator and the model solution, then keep a test point only when the summed weight of the wrong solutions that behaved as required reaches the pass threshold.</source>
+        <translation>Compile and run the generator and the model solution, then keep a test point only when the summed weight of the wrong solutions that behaved as required reaches the pass threshold.</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Add at least one wrong solution first; the test points are only kept when the wrong solutions behave as required.</source>
+        <translation>Add at least one wrong solution first; the test points are only kept when the wrong solutions behave as required.</translation>
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>
@@ -5394,6 +5499,51 @@ p, li { white-space: pre-wrap; }
         <location filename="../src/datawidget.cpp"/>
         <source>Edit sol.cpp</source>
         <translation>Edit sol.cpp</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Add to Test</source>
+        <translation>Add to Test</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Copy sol.cpp into the std contestant of the system region so it can be judged, adding the required file input/output first.</source>
+        <translation>Copy sol.cpp into the std contestant of the system region so it can be judged, adding the required file input/output first.</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Answers-only tasks take answer files, so sol.cpp cannot be added.</source>
+        <translation>Answers-only tasks take answer files, so sol.cpp cannot be added.</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>generator/sol.cpp does not exist yet.</source>
+        <translation>generator/sol.cpp does not exist yet.</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Cannot read %1</source>
+        <translation>Cannot read %1</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>generator/sol.cpp is empty.</source>
+        <translation>generator/sol.cpp is empty.</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>%1 already exists. Replace it?</source>
+        <translation>%1 already exists. Replace it?</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Cannot write %1</source>
+        <translation>Cannot write %1</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Added sol.cpp to %1</source>
+        <translation>Added sol.cpp to %1</translation>
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>
@@ -5542,13 +5692,13 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>
-        <source>Regenerate Selected</source>
-        <translation>Regenerate Selected</translation>
+        <source>Regenerate Selected (%1)</source>
+        <translation>Regenerate Selected (%1)</translation>
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>
-        <source>Drag over the rows below to select test points, then regenerate them.</source>
-        <translation>Drag over the rows below to select test points, then regenerate them.</translation>
+        <source>Compile and run the generator and the model solution only for the %1 selected test point(s) below, without checking wrong solutions.</source>
+        <translation>Compile and run the generator and the model solution only for the %1 selected test point(s) below, without checking wrong solutions.</translation>
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>
@@ -5569,6 +5719,169 @@ p, li { white-space: pre-wrap; }
         <location filename="../src/datawidget.cpp"/>
         <source>Regenerate the selected data</source>
         <translation>Regenerate the selected data</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Wrong Solutions</source>
+        <translation>Wrong Solutions</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>New Wrong Solution</source>
+        <translation>New Wrong Solution</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Remove Wrong Solution</source>
+        <translation>Remove Wrong Solution</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Remove &quot;%1&quot; and delete its program files from the generator folder? Choose &quot;No&quot; to keep the files and remove the entry only.</source>
+        <translation>Remove &quot;%1&quot; and delete its program files from the generator folder? Choose &quot;No&quot; to keep the files and remove the entry only.</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>The program files could not all be deleted; remove them from the generator folder manually.</source>
+        <translation>The program files could not all be deleted; remove them from the generator folder manually.</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Pass threshold</source>
+        <translation>Pass threshold</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Max strength %1</source>
+        <translation>Max strength %1</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Name</source>
+        <translation>Name</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Weight</source>
+        <translation>Weight</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Rename</source>
+        <translation>Rename</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Requirements</source>
+        <translation>Requirements</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Edit Program</source>
+        <translation>Edit Program</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Wrong Solution %1</source>
+        <translation>Wrong Solution %1</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Rename Wrong Solution</source>
+        <translation>Rename Wrong Solution</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Display name:</source>
+        <translation>Display name:</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Cannot create %1.</source>
+        <translation>Cannot create %1.</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>A test point is kept only when the summed weight of the wrong solutions that behaved as required reaches this threshold; otherwise the set is removed and generated again.</source>
+        <translation>A test point is kept only when the summed weight of the wrong solutions that behaved as required reaches this threshold; otherwise the set is removed and generated again.</translation>
+    </message>
+</context>
+<context>
+    <name>WrongRequirementDialog</name>
+    <message>
+        <location filename="../src/wrongrequirementdialog.cpp"/>
+        <source>Wrong Solution Requirements (%1, weight %2)</source>
+        <translation>Wrong Solution Requirements (%1, weight %2)</translation>
+    </message>
+    <message>
+        <location filename="../src/wrongrequirementdialog.cpp"/>
+        <source>Checked verdicts count as matched. Check all of them to accept any result; the weight of this wrong solution is earned only when its result is one of the checked ones.</source>
+        <translation>Checked verdicts count as matched. Check all of them to accept any result; the weight of this wrong solution is earned only when its result is one of the checked ones.</translation>
+    </message>
+    <message>
+        <location filename="../src/wrongrequirementdialog.cpp"/>
+        <source>Test Point</source>
+        <translation>Test Point</translation>
+    </message>
+    <message>
+        <location filename="../src/wrongrequirementdialog.cpp"/>
+        <source>Check All</source>
+        <translation>Check All</translation>
+    </message>
+    <message>
+        <location filename="../src/wrongrequirementdialog.cpp"/>
+        <source>Uncheck All</source>
+        <translation>Uncheck All</translation>
+    </message>
+    <message>
+        <location filename="../src/wrongrequirementdialog.cpp"/>
+        <source>Invert</source>
+        <translation>Invert</translation>
+    </message>
+    <message>
+        <location filename="../src/wrongrequirementdialog.cpp"/>
+        <source>Select one or more test points, then click &quot;Modify Selected&quot; to choose which verdicts count as matched. Check All, Uncheck All and Invert apply to the selected test points, or to all of them when nothing is selected.</source>
+        <translation>Select one or more test points, then click &quot;Modify Selected&quot; to choose which verdicts count as matched. Check All, Uncheck All and Invert apply to the selected test points, or to all of them when nothing is selected.</translation>
+    </message>
+    <message>
+        <location filename="../src/wrongrequirementdialog.cpp"/>
+        <source>Applying to %1 test point(s).</source>
+        <translation>Applying to %1 test point(s).</translation>
+    </message>
+    <message>
+        <location filename="../src/wrongrequirementdialog.cpp"/>
+        <source>Input</source>
+        <translation>Input</translation>
+    </message>
+    <message>
+        <location filename="../src/wrongrequirementdialog.cpp"/>
+        <source>Output</source>
+        <translation>Output</translation>
+    </message>
+    <message>
+        <location filename="../src/wrongrequirementdialog.cpp"/>
+        <source>Requirement</source>
+        <translation>Requirement</translation>
+    </message>
+    <message>
+        <location filename="../src/wrongrequirementdialog.cpp"/>
+        <source>None</source>
+        <translation>None</translation>
+    </message>
+    <message>
+        <location filename="../src/wrongrequirementdialog.cpp"/>
+        <source>The weight is earned on this test point when the wrong solution ends with one of the listed verdicts; &quot;None&quot; never matches.</source>
+        <translation>The weight is earned on this test point when the wrong solution ends with one of the listed verdicts; &quot;None&quot; never matches.</translation>
+    </message>
+    <message>
+        <location filename="../src/wrongrequirementdialog.cpp"/>
+        <source>Modify Selected</source>
+        <translation>Modify Selected</translation>
+    </message>
+    <message>
+        <location filename="../src/wrongrequirementdialog.cpp"/>
+        <source>Modify Requirements</source>
+        <translation>Modify Requirements</translation>
     </message>
 </context>
 </TS>

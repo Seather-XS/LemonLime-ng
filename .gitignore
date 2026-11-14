@@ -54,6 +54,7 @@ lemon-*-Linux.tar.gz
 release/
 LemonLime-*-v*.*.*-win-x64.zip
 tmp-*/
+plan/
 
 *.qm
 lupdate.txt

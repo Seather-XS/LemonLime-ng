@@ -19,6 +19,7 @@
 #include <QJsonObject>
 #include <QProcess>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QSet>
 #include <QStringList>
 #include <QTemporaryDir>
@@ -55,7 +56,7 @@ namespace {
 		return {};
 	}
 
-	QStringList extraSources(const QString &directory, const QString &baseName, const QString &otherBaseName) {
+	QStringList extraSources(const QString &directory, const QString &baseName, const QStringList &otherBaseNames) {
 		QStringList names;
 
 		for (const QString &suffix : sourceSuffixes()) {
@@ -64,9 +65,18 @@ namespace {
 
 			for (const QString &name : files) {
 				const QString base = name.left(name.length() - suffix.length());
+				bool excluded = base.compare(baseName, Qt::CaseInsensitive) == 0;
 
-				if (base.compare(baseName, Qt::CaseInsensitive) == 0 ||
-				    base.compare(otherBaseName, Qt::CaseInsensitive) == 0)
+				// Wrong solutions are programs of their own and are always compiled on demand, so
+				// they must never be linked into gen/sol even when they are not being checked.
+				if (base.startsWith(QStringLiteral("wrong_"), Qt::CaseInsensitive))
+					excluded = true;
+
+				for (const QString &other : otherBaseNames)
+					if (base.compare(other, Qt::CaseInsensitive) == 0)
+						excluded = true;
+
+				if (excluded)
 					continue;
 
 				names.append(name);
@@ -203,6 +213,89 @@ namespace {
 		const QString trimmed = QString::fromLocal8Bit(text).trimmed();
 		return trimmed.length() <= maxLength ? trimmed : trimmed.left(maxLength) + QStringLiteral(" …");
 	}
+
+	// The judge runs on Linux: data files must only contain LF line endings,
+	// so CRLF (and a lone CR) written on Windows is turned into LF.
+	QByteArray toUnixLineEndings(const QByteArray &data) {
+		if (! data.contains('\r'))
+			return data;
+
+		const int size = static_cast<int>(data.size());
+		QByteArray converted;
+		converted.reserve(size);
+
+		for (int i = 0; i < size; i++) {
+			if (data.at(i) != '\r') {
+				converted.append(data.at(i));
+				continue;
+			}
+
+			converted.append('\n');
+
+			if (i + 1 < size && data.at(i + 1) == '\n')
+				i++;
+		}
+
+		return converted;
+	}
+
+	bool rewriteWithUnixLineEndings(const QString &path) {
+		QByteArray data;
+		{
+			QFile source(path);
+
+			if (! source.open(QIODevice::ReadOnly))
+				return false;
+
+			data = source.readAll();
+		}
+
+		const QByteArray converted = toUnixLineEndings(data);
+
+		if (converted == data)
+			return true;
+
+		QSaveFile destination(path);
+
+		if (! destination.open(QIODevice::WriteOnly))
+			return false;
+
+		if (destination.write(converted) != converted.size()) {
+			destination.cancelWriting();
+			return false;
+		}
+
+		return destination.commit();
+	}
+
+	// Compares answers the way most judges do: trailing spaces of each line and
+	// trailing blank lines are ignored.
+	QStringList normalizedLines(const QByteArray &data) {
+		QStringList lines = QString::fromUtf8(data).split(QChar('\n'));
+
+		for (QString &line : lines) {
+			if (line.endsWith(QChar('\r')))
+				line.chop(1);
+
+			while (! line.isEmpty() && (line.back() == QChar(' ') || line.back() == QChar('\t')))
+				line.chop(1);
+		}
+
+		while (! lines.isEmpty() && lines.last().isEmpty())
+			lines.removeLast();
+
+		return lines;
+	}
+
+	bool answersMatch(const QString &expectedPath, const QString &actualPath) {
+		QFile expected(expectedPath);
+		QFile actual(actualPath);
+
+		if (! expected.open(QIODevice::ReadOnly) || ! actual.open(QIODevice::ReadOnly))
+			return false;
+
+		return normalizedLines(expected.readAll()) == normalizedLines(actual.readAll());
+	}
 }
 
 QString DataGenerator::generatorDirectory(const QString &taskDirectory) {
@@ -212,9 +305,12 @@ QString DataGenerator::generatorDirectory(const QString &taskDirectory) {
 QString DataGenerator::generatorTemplate() {
 	return QString::fromUtf8(R"CPP(// gen.cpp -- data generator (written by LemonLime; edit freely).
 //
-// LemonLime runs `gen <sub_id> <test_id>` and stores stdout as one input file:
+// LemonLime runs `gen <sub_id> <test_id> <attempt>` and stores stdout as one input file:
 //   sub_id  : subtask id; 0 when subtasks are off, -1 for samples;
-//   test_id : test point id (inside the subtask when files are named by subtask).
+//   test_id : test point id (inside the subtask when files are named by subtask);
+//   attempt : 0 for the first set; it grows when the set is regenerated because
+//             the wrong solutions did not reach the strength threshold, so mix it
+//             into the seed to get a different set on every attempt.
 //
 // Only main() and main(int argc, char **argv) are guaranteed by C++.
 // main(int sub_id, int test_id) compiles with a warning but really receives
@@ -234,10 +330,13 @@ long long rand_int(long long l, long long r) {
 int main(int argc, char **argv) {
 	const int sub_id = argc > 1 ? std::atoi(argv[1]) : 0;
 	const int test_id = argc > 2 ? std::atoi(argv[2]) : 1;
+	const int attempt = argc > 3 ? std::atoi(argv[3]) : 0;
 
-	// Seed from sub_id / test_id: the same call always gives the same data.
+	// Seed from sub_id / test_id / attempt: the same call always gives the same data.
 	rng.seed(static_cast<std::mt19937_64::result_type>(
-	    static_cast<unsigned long long>(sub_id + 2) * 1000003ULL + static_cast<unsigned long long>(test_id)));
+	    static_cast<unsigned long long>(sub_id + 2) * 1000003ULL +
+	    static_cast<unsigned long long>(test_id) * 1000003ULL +
+	    static_cast<unsigned long long>(attempt) * 1000000007ULL));
 
 	// TODO: replace with the real data format of this problem.
 	const int n = static_cast<int>(rand_int(1, 10));
@@ -340,6 +439,33 @@ bool DataGenerator::loadConfig(const QString &taskDirectory, Options *options) {
 			options->subtaskCases.append(value.toInt());
 	}
 
+	if (object.contains(QStringLiteral("wrongThreshold")))
+		options->wrongThreshold = object.value(QStringLiteral("wrongThreshold")).toInt();
+
+	if (object.contains(QStringLiteral("wrongSolutions"))) {
+		const QDir directory(generatorDirectory(taskDirectory));
+		options->wrongSolutions.clear();
+
+		for (const QJsonValue &value : object.value(QStringLiteral("wrongSolutions")).toArray()) {
+			const QJsonObject entry = value.toObject();
+			const QString file = entry.value(QStringLiteral("file")).toString();
+
+			if (file.isEmpty())
+				continue;
+
+			WrongSolution wrong;
+			wrong.name = entry.value(QStringLiteral("name")).toString();
+			wrong.sourcePath = directory.absoluteFilePath(file);
+			wrong.weight = qBound(1, entry.value(QStringLiteral("weight")).toInt(100), 100);
+			const QJsonObject requirements = entry.value(QStringLiteral("requirements")).toObject();
+
+			for (auto it = requirements.constBegin(); it != requirements.constEnd(); ++it)
+				wrong.requirements.insert(it.key(), it.value().toInt() & allWrongVerdicts());
+
+			options->wrongSolutions.append(wrong);
+		}
+	}
+
 	return true;
 }
 
@@ -377,6 +503,26 @@ bool DataGenerator::saveConfig(const QString &taskDirectory, const Options &opti
 		counts.append(count);
 
 	object.insert(QStringLiteral("subtaskCases"), counts);
+
+	QJsonArray wrongs;
+
+	for (const WrongSolution &wrong : options.wrongSolutions) {
+		QJsonObject entry;
+		entry.insert(QStringLiteral("name"), wrong.name);
+		entry.insert(QStringLiteral("file"), QFileInfo(wrong.sourcePath).fileName());
+		entry.insert(QStringLiteral("weight"), wrong.weight);
+
+		QJsonObject requirements;
+
+		for (auto it = wrong.requirements.constBegin(); it != wrong.requirements.constEnd(); ++it)
+			requirements.insert(it.key(), it.value());
+
+		entry.insert(QStringLiteral("requirements"), requirements);
+		wrongs.append(entry);
+	}
+
+	object.insert(QStringLiteral("wrongThreshold"), options.wrongThreshold);
+	object.insert(QStringLiteral("wrongSolutions"), wrongs);
 
 	QFile file(configPath(taskDirectory));
 
@@ -474,6 +620,93 @@ bool DataGenerator::ensureSolutionTemplate(const QString &taskDirectory) {
 
 	file.write(solutionTemplate().toUtf8());
 	return true;
+}
+
+QString DataGenerator::wrongTemplate(const QString &baseName) {
+	return QString::fromUtf8(R"CPP(// %1 -- wrong solution (written by LemonLime; edit freely).
+// Reads one input from stdin and writes the answer to stdout.
+// LemonLime runs this program on every generated test point and compares the
+// output with the answer of sol.cpp, so make it fail in the way you expect.
+#include <cstdio>
+
+int main() {
+	// TODO: implement the wrong solution.
+	return 0;
+}
+)CPP")
+	    .arg(baseName);
+}
+
+bool DataGenerator::ensureWrongTemplate(const QString &taskDirectory, const QString &baseName) {
+	const QString directory = generatorDirectory(taskDirectory);
+
+	if (directory.isEmpty() || ! QDir().mkpath(directory))
+		return false;
+
+	if (! findSource(directory, baseName).isEmpty())
+		return true;
+
+	QFile file(directory + QChar('/') + baseName + QStringLiteral(".cpp"));
+
+	if (! file.open(QIODevice::WriteOnly | QIODevice::Text))
+		return false;
+
+	file.write(wrongTemplate(baseName).toUtf8());
+	return true;
+}
+
+bool DataGenerator::removeWrongSolutionFiles(const QString &taskDirectory, const QString &baseName) {
+	const QString directory = generatorDirectory(taskDirectory);
+
+	if (directory.isEmpty() || baseName.isEmpty() || baseName == QStringLiteral("gen") ||
+	    baseName == QStringLiteral("sol"))
+		return false;
+
+	QStringList paths;
+
+	for (const QString &suffix : sourceSuffixes())
+		paths.append(directory + QChar('/') + baseName + suffix);
+
+	paths.append(directory + QChar('/') + baseName + executableSuffix());
+
+	bool ok = true;
+
+	for (const QString &path : std::as_const(paths)) {
+		if (! QFileInfo::exists(path))
+			continue;
+
+		if (! QFile::remove(path))
+			ok = false;
+	}
+
+	return ok;
+}
+
+QString DataGenerator::wrongVerdictName(int verdict) {
+	switch (verdict) {
+		case WrongSolution::Accepted:
+			return tr("Accepted");
+		case WrongSolution::WrongAnswer:
+			return tr("Wrong Answer");
+		case WrongSolution::RuntimeError:
+			return tr("Runtime Error");
+		case WrongSolution::TimeLimitExceeded:
+			return tr("Time Limit Exceeded");
+		case WrongSolution::MemoryLimitExceeded:
+			return tr("Memory Limit Exceeded");
+		default:
+			return QString::number(verdict);
+	}
+}
+
+int DataGenerator::allWrongVerdicts() { return (1 << WrongSolution::VerdictCount) - 1; }
+
+QString DataGenerator::testKey(const QString &folder, const QString &fileName) {
+	return folder + QChar('/') + fileName;
+}
+
+int DataGenerator::WrongSolution::requirementFor(const QString &testKey) const {
+	return requirements.value(testKey, allWrongVerdicts());
 }
 
 bool DataGenerator::ensureGeneratorTemplate(const QString &taskDirectory) {
@@ -756,7 +989,21 @@ bool DataGenerator::run(const Options &options, Result *result) {
 	if (cancellationRequested.load())
 		return markCancelled();
 
-	for (const QString &name : {QStringLiteral("gen"), QStringLiteral("sol")}) {
+	const bool checkWrongs = ! options.wrongSolutions.isEmpty() && ! options.noInputFile &&
+	                         ! options.noOutputFile && ! options.interactionTask;
+
+	QStringList wrongSourceBases;
+	QList<QString> wrongExecutableBases;
+
+	for (int index = 0; index < options.wrongSolutions.size(); index++) {
+		wrongSourceBases.append(QFileInfo(options.wrongSolutions.at(index).sourcePath).completeBaseName());
+		wrongExecutableBases.append(QStringLiteral("wrong_%1").arg(index + 1));
+	}
+
+	QStringList staleExecutables{QStringLiteral("gen"), QStringLiteral("sol")};
+	staleExecutables += wrongExecutableBases;
+
+	for (const QString &name : std::as_const(staleExecutables)) {
 		const QString stale = generatorDir + QChar('/') + name + executableSuffix();
 
 		if (QFileInfo::exists(stale))
@@ -777,8 +1024,15 @@ bool DataGenerator::run(const Options &options, Result *result) {
 
 	const QString sandboxDir = sandbox.path();
 
+	if (! options.wrongSolutions.isEmpty() && ! checkWrongs)
+		log(tr("Wrong solutions are only checked for traditional tasks with input and answer files; "
+		       "skipping them."));
+
+	const QStringList generatorExcludes = QStringList() << QStringLiteral("sol") << wrongSourceBases;
+	const QStringList solutionExcludes = QStringList() << QStringLiteral("gen") << wrongSourceBases;
+
 	if (! options.noInputFile &&
-	    ! compile(options, genSource, QStringLiteral("gen"), QStringLiteral("sol"), sandboxDir,
+	    ! compile(options, genSource, QStringLiteral("gen"), generatorExcludes, sandboxDir,
 	              cancellationRequested, &result->error))
 		return cancellationRequested.load() ? markCancelled() : false;
 
@@ -803,9 +1057,33 @@ bool DataGenerator::run(const Options &options, Result *result) {
 	}
 
 	if (!options.noOutputFile &&
-	    ! compile(options, solutionCompileSource, QStringLiteral("sol"), QStringLiteral("gen"), sandboxDir,
+	    ! compile(options, solutionCompileSource, QStringLiteral("sol"), solutionExcludes, sandboxDir,
 	              cancellationRequested, &result->error))
 		return cancellationRequested.load() ? markCancelled() : false;
+
+	QList<QString> wrongExecutables;
+
+	if (checkWrongs) {
+		for (int index = 0; index < options.wrongSolutions.size(); index++) {
+			const WrongSolution &wrong = options.wrongSolutions.at(index);
+			const QString base = wrongExecutableBases.at(index);
+
+			if (! QFileInfo(wrong.sourcePath).isFile()) {
+				result->error = tr("The wrong solution %1 does not exist.").arg(wrong.name);
+				return false;
+			}
+
+			QStringList excludes = QStringList() << QStringLiteral("gen") << QStringLiteral("sol")
+			                                     << wrongSourceBases;
+			excludes.removeAll(QFileInfo(wrong.sourcePath).completeBaseName());
+
+			if (! compile(options, wrong.sourcePath, base, excludes, sandboxDir, cancellationRequested,
+			              &result->error))
+				return cancellationRequested.load() ? markCancelled() : false;
+
+			wrongExecutables.append(QDir(sandboxDir).absoluteFilePath(base + executableSuffix()));
+		}
+	}
 
 	QDir().mkpath(dataDir);
 	QDir().mkpath(downDir);
@@ -868,76 +1146,84 @@ bool DataGenerator::run(const Options &options, Result *result) {
 		emit fileStarted(index, InputStage);
 
 		const QString inputPath = directory + QChar('/') + inputName;
-		if (options.noInputFile) {
-			if (cancellationRequested.load())
-				return cancelCurrent();
-
-			QFile inputFile(inputPath);
-			if (!inputFile.open(QIODevice::WriteOnly))
-				return fail(tr("Cannot write %1.").arg(QDir::toNativeSeparators(inputPath)));
-			inputFile.close();
-			emit fileFinished(index, InputStage, true, tr("Created empty %1.").arg(inputName));
-		} else {
-			const ProcessOutcome generator = runProcess(
-			    genExecutable, {QString::number(test.subtask), QString::number(test.testId)}, sandboxDir,
-			    environment, options.runTimeLimit, {}, {}, cancellationRequested);
-
-			if (generator.cancelled || cancellationRequested.load())
-				return cancelCurrent();
-
-			if (! generator.started)
-				return fail(tr("Cannot start the generator: %1").arg(firstLines(generator.errorOutput)));
-
-			if (! firstLines(generator.errorOutput).isEmpty())
-				log(firstLines(generator.errorOutput));
-
-			if (! generator.finished)
-				return fail(tr("The generator did not finish in %1 s on %2.")
-				                .arg(options.runTimeLimit / 1000)
-				                .arg(inputName));
-
-			if (generator.exitCode != 0)
-				return fail(tr("The generator exited with code %1 on %2.")
-				                .arg(generator.exitCode)
-				                .arg(inputName));
-
-			if (generator.output.isEmpty())
-				return fail(tr("The generator wrote nothing to stdout on %1.").arg(inputName));
-
-			QFile inputFile(inputPath);
-			if (! inputFile.open(QIODevice::WriteOnly) ||
-			    inputFile.write(generator.output) != static_cast<qint64>(generator.output.size()))
-				return fail(tr("Cannot write %1.").arg(QDir::toNativeSeparators(inputPath)));
-
-			inputFile.close();
-			emit fileFinished(index, InputStage, true,
-			                  tr("Wrote %1 (%2 bytes).").arg(inputName).arg(generator.output.size()));
-		}
-
-		stage = OutputStage;
-
-		if (cancellationRequested.load())
-			return cancelCurrent();
-
-		emit fileStarted(index, OutputStage);
 		const QString outputPath = directory + QChar('/') + outputName;
-		if (options.noOutputFile) {
+		QString inputDetail;
+		QString outputDetail;
+		bool kept = true;
+
+		for (int attempt = 0;; attempt++) {
 			if (cancellationRequested.load())
 				return cancelCurrent();
 
-			QFile outputFile(outputPath);
-			if (!outputFile.open(QIODevice::WriteOnly))
-				return fail(tr("Cannot write %1.").arg(QDir::toNativeSeparators(outputPath)));
-			outputFile.close();
-			emit fileFinished(index, OutputStage, true, tr("Created empty %1.").arg(outputName));
-			if (test.sample)
-				result->sampleAnswers.append(outputName);
-			else {
-				groups[test.groupIndex].inputs.append(inputName);
-				groups[test.groupIndex].outputs.append(outputName);
+			if (attempt > 0) {
+				log(tr("Strength below the threshold; generating another set of %1 (attempt %2) ...")
+				        .arg(inputName)
+				        .arg(attempt + 1));
+				setStatus(tr("Generating another set of %1 (%2) ...").arg(inputName, progress));
 			}
-			continue;
-		}
+
+			stage = InputStage;
+
+			if (options.noInputFile) {
+				QFile inputFile(inputPath);
+				if (!inputFile.open(QIODevice::WriteOnly))
+					return fail(tr("Cannot write %1.").arg(QDir::toNativeSeparators(inputPath)));
+				inputFile.close();
+				inputDetail = tr("Created empty %1.").arg(inputName);
+			} else {
+				const ProcessOutcome generator = runProcess(
+				    genExecutable,
+				    {QString::number(test.subtask), QString::number(test.testId), QString::number(attempt)},
+				    sandboxDir, environment, options.runTimeLimit, {}, {}, cancellationRequested);
+
+				if (generator.cancelled || cancellationRequested.load())
+					return cancelCurrent();
+
+				if (! generator.started)
+					return fail(tr("Cannot start the generator: %1").arg(firstLines(generator.errorOutput)));
+
+				if (! firstLines(generator.errorOutput).isEmpty())
+					log(firstLines(generator.errorOutput));
+
+				if (! generator.finished)
+					return fail(tr("The generator did not finish in %1 s on %2.")
+					                .arg(options.runTimeLimit / 1000)
+					                .arg(inputName));
+
+				if (generator.exitCode != 0)
+					return fail(tr("The generator exited with code %1 on %2.")
+					                .arg(generator.exitCode)
+					                .arg(inputName));
+
+				if (generator.output.isEmpty())
+					return fail(tr("The generator wrote nothing to stdout on %1.").arg(inputName));
+
+				const QByteArray inputData = toUnixLineEndings(generator.output);
+				QFile inputFile(inputPath);
+				if (! inputFile.open(QIODevice::WriteOnly) ||
+				    inputFile.write(inputData) != static_cast<qint64>(inputData.size()))
+					return fail(tr("Cannot write %1.").arg(QDir::toNativeSeparators(inputPath)));
+
+				inputFile.close();
+				inputDetail = tr("Wrote %1 (%2 bytes).").arg(inputName).arg(inputData.size());
+			}
+
+			stage = OutputStage;
+
+			if (attempt == 0)
+				emit fileStarted(index, OutputStage);
+
+			if (options.noOutputFile) {
+				if (cancellationRequested.load())
+					return cancelCurrent();
+
+				QFile outputFile(outputPath);
+				if (!outputFile.open(QIODevice::WriteOnly))
+					return fail(tr("Cannot write %1.").arg(QDir::toNativeSeparators(outputPath)));
+				outputFile.close();
+				outputDetail = tr("Created empty %1.").arg(outputName);
+				break;
+			}
 
 		setStatus(tr("Running the model solution on %1 (%2) ...").arg(inputName, progress));
 
@@ -1009,23 +1295,89 @@ bool DataGenerator::run(const Options &options, Result *result) {
 		    ! QFile::copy(solutionOutputPath, outputPath))
 			return fail(tr("Cannot write %1.").arg(QDir::toNativeSeparators(outputPath)));
 
+		if (! rewriteWithUnixLineEndings(outputPath))
+			return fail(tr("Cannot write %1.").arg(QDir::toNativeSeparators(outputPath)));
+
 		log(tr("Answer written: %1 (%2 ms)").arg(outputName).arg(timer.elapsed()));
 		setStatus(tr("Answer written: %1 (%2)").arg(outputName, progress));
-		emit fileFinished(index, OutputStage, true,
-		                  tr("Wrote %1 (%2 ms).").arg(outputName).arg(timer.elapsed()));
 
-		if (test.sample) {
-			result->sampleAnswers.append(outputName);
-			continue;
+		outputDetail = tr("Wrote %1 (%2 ms).").arg(outputName).arg(timer.elapsed());
+
+		if (checkWrongs && ! test.sample) {
+			const QString key = testKey(QStringLiteral("data"), test.fileName);
+			int strength = 0;
+			int total = 0;
+			QStringList lines;
+
+			if (! checkWrongSolutions(options, wrongExecutables, key, inputPath, outputPath, sandboxDir,
+			                          environment, &strength, &total, &lines))
+				return cancelCurrent();
+
+			const int threshold = options.wrongThreshold > 0 ? qMin(options.wrongThreshold, total) : total;
+			kept = total == 0 || strength >= threshold;
+
+			for (const QString &line : std::as_const(lines))
+				log(line);
+
+			if (! lines.isEmpty())
+				outputDetail += QChar('\n') + lines.join(QChar('\n'));
+
+			if (! kept) {
+				const QString message = tr("Test point strength %1 / %2, below the threshold %3.")
+				                            .arg(strength)
+				                            .arg(total)
+				                            .arg(threshold);
+				log(message);
+				outputDetail += QChar('\n') + message;
+
+				QFile::remove(inputPath);
+				QFile::remove(outputPath);
+
+				if (options.attemptLimit > 0 && attempt + 1 >= options.attemptLimit) {
+					result->weakTests.append(outputName);
+					break;
+				}
+
+				continue;
+			}
 		}
 
-		groups[test.groupIndex].inputs.append(inputName);
-		groups[test.groupIndex].outputs.append(outputName);
+		break;
+	}
+
+	if (! kept) {
+		const QString message =
+		    tr("The strength stayed below the threshold for %1 attempt(s).").arg(options.attemptLimit);
+		emit fileFinished(index, InputStage, false, message);
+		emit fileFinished(index, OutputStage, false, outputDetail + QChar('\n') + message);
+		continue;
+	}
+
+	emit fileFinished(index, InputStage, true, inputDetail);
+	emit fileFinished(index, OutputStage, true, outputDetail);
+
+	if (test.sample) {
+		result->sampleAnswers.append(outputName);
+		continue;
+	}
+
+	groups[test.groupIndex].inputs.append(inputName);
+	groups[test.groupIndex].outputs.append(outputName);
 	}
 
 	for (const Group &group : std::as_const(groups))
 		if (! group.inputs.isEmpty())
 			result->groups.append(group);
+
+	if (! result->weakTests.isEmpty()) {
+		result->error = tr("%1 test point(s) are below the strength threshold and were removed: %2")
+		                    .arg(result->weakTests.size())
+		                    .arg(result->weakTests.mid(0, 5).join(QStringLiteral(", ")) +
+		                         (result->weakTests.size() > 5 ? QStringLiteral(" …") : QString()));
+		log(result->error);
+		setStatus(result->error);
+		return false;
+	}
 
 	if (result->groups.isEmpty() && options.onlyTests.isEmpty()) {
 		result->error = tr("No test case was generated.");
@@ -1040,12 +1392,90 @@ bool DataGenerator::run(const Options &options, Result *result) {
 		              .arg(result->testCount())
 		              .arg(result->sampleAnswers.size()));
 	}
+
 	result->ok = true;
 	return true;
 }
 
+bool DataGenerator::checkWrongSolutions(const Options &options, const QList<QString> &executables,
+                                        const QString &key, const QString &inputPath, const QString &answerPath,
+                                        const QString &sandboxDir, const QProcessEnvironment &environment,
+                                        int *strength, int *total, QStringList *details) {
+	*strength = 0;
+	*total = 0;
+	details->clear();
+
+	const QString temporaryOutput = QDir(sandboxDir).filePath(QStringLiteral("_tmpout"));
+
+	for (int index = 0; index < executables.size() && index < options.wrongSolutions.size(); index++) {
+		if (cancellationRequested.load())
+			return false;
+
+		const WrongSolution &wrong = options.wrongSolutions.at(index);
+		*total += wrong.weight;
+		setStatus(tr("Checking wrong solution %1 ...").arg(wrong.name));
+
+		if (QFileInfo::exists(temporaryOutput) && ! QFile::remove(temporaryOutput)) {
+			details->append(tr("%1: cannot clear the temporary output file.").arg(wrong.name));
+			continue;
+		}
+
+		ProcessRunnerConfig config;
+		config.executableFile = executables.at(index);
+		config.workingDirectory = QDir::toNativeSeparators(QDir(sandboxDir).absolutePath() + QDir::separator());
+		config.inputFile = QDir::toNativeSeparators(inputPath);
+		config.environment = environment;
+		config.timeLimit = options.solutionTimeLimit;
+		config.rawTimeLimit = options.solutionTimeLimit;
+		config.memoryLimit = options.solutionMemoryLimit;
+		config.rawMemoryLimit = options.solutionMemoryLimit;
+		config.extraTimeRatio = options.extraTimeRatio;
+		config.requireReturnZero = true;
+		config.standardInputCheck = true;
+		config.standardOutputCheck = true;
+
+		const ProcessRunnerResult outcome = ProcessRunner::create(config, cancellationRequested)->run();
+
+		if (cancellationRequested.load())
+			return false;
+
+		int verdict = WrongSolution::RuntimeError;
+
+		switch (outcome.result) {
+			case CorrectAnswer:
+				if (outcome.timeUsed > options.solutionTimeLimit) {
+					verdict = WrongSolution::TimeLimitExceeded;
+				} else if (answersMatch(answerPath, temporaryOutput)) {
+					verdict = WrongSolution::Accepted;
+				} else {
+					verdict = WrongSolution::WrongAnswer;
+				}
+
+				break;
+			case TimeLimitExceeded:
+				verdict = WrongSolution::TimeLimitExceeded;
+				break;
+			case MemoryLimitExceeded:
+				verdict = WrongSolution::MemoryLimitExceeded;
+				break;
+			default:
+				verdict = WrongSolution::RuntimeError;
+				break;
+		}
+
+		const bool matched = (wrong.requirementFor(key) & (1 << verdict)) != 0;
+
+		if (matched)
+			*strength += wrong.weight;
+
+		details->append(tr("%1: %2 (+%3)").arg(wrong.name, wrongVerdictName(verdict)).arg(matched ? wrong.weight : 0));
+	}
+
+	return true;
+}
+
 bool DataGenerator::compile(const Options &options, const QString &sourceFile, const QString &baseName,
-                            const QString &otherBaseName, const QString &sandbox,
+                            const QStringList &otherBaseNames, const QString &sandbox,
                             const std::atomic<bool> &stopFlag, QString *error) {
 	const QFileInfo sourceInfo(sourceFile);
 	const QString directory = sourceInfo.absolutePath();
@@ -1057,16 +1487,28 @@ bool DataGenerator::compile(const Options &options, const QString &sourceFile, c
 		return false;
 	}
 
-	QString extra;
+	QStringList excluded = otherBaseNames;
+	excluded.append(sourceInfo.completeBaseName());
+	const QStringList extras = extraSources(directory, baseName, excluded);
 
-	for (const QString &name : extraSources(directory, baseName, otherBaseName))
-		extra += QChar(' ') + name;
+	QStringList arguments;
+	bool extrasAdded = false;
 
-	QStringList arguments = splitArguments(options.compilerArguments);
+	for (QString argument : splitArguments(options.compilerArguments)) {
+		if (argument.contains(QStringLiteral("%s.*"))) {
+			argument.replace(QStringLiteral("%s.*"), sourceInfo.fileName());
+			arguments.append(argument);
 
-	for (QString &argument : arguments) {
-		argument.replace(QStringLiteral("%s.*"), sourceInfo.fileName() + extra);
-		argument.replace(QStringLiteral("%s"), baseName);
+			// Every extra source has to be its own compiler argument, otherwise the compiler
+			// sees "gen.cpp helper.cpp" as a single (missing) file name.
+			if (! extrasAdded) {
+				arguments.append(extras);
+				extrasAdded = true;
+			}
+		} else {
+			argument.replace(QStringLiteral("%s"), baseName);
+			arguments.append(argument);
+		}
 	}
 
 	log(tr("Compiling %1 ...").arg(sourceInfo.fileName()));

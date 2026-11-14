@@ -40,6 +40,7 @@ class GeneralSettings : public QWidget {
 	void fileSizeLimitChanged(const QString &);
 	void rejudgeTimesChanged(const QString &);
 	void maxJudgingThreadsChanged(const QString &);
+	void duipaiAttemptLimitChanged(const QString &);
 	void inputFileExtensionsChanged(const QString &);
 	void outputFileExtensionsChanged(const QString &);
 	void requireReturnZeroChanged(int);
