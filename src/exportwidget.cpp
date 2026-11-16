@@ -12,6 +12,7 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDesktopServices>
 #include <QDir>
 #include <QFileIconProvider>
 #include <QFileInfo>
@@ -24,6 +25,7 @@
 #include <QListWidget>
 #include <QMessageBox>
 #include <QPlainTextEdit>
+#include <QProcess>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QStyle>
@@ -58,6 +60,19 @@ namespace {
 		const QImage leftImage = left.pixmap(32).toImage();
 		const QImage rightImage = right.pixmap(32).toImage();
 		return ! leftImage.isNull() && leftImage == rightImage;
+	}
+
+	void showInFileManager(const QString &path) {
+		const QString absolute = QFileInfo(path).absoluteFilePath();
+#if defined(Q_OS_WIN)
+		if (QProcess::startDetached(QStringLiteral("explorer.exe"),
+		                            {QStringLiteral("/select,"), QDir::toNativeSeparators(absolute)}))
+			return;
+#elif defined(Q_OS_MACOS)
+		if (QProcess::startDetached(QStringLiteral("open"), {QStringLiteral("-R"), absolute}))
+			return;
+#endif
+		QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(absolute).absolutePath()));
 	}
 }
 
@@ -720,7 +735,21 @@ void ExportWidget::exportClicked() {
 		return;
 	}
 
-	QMessageBox::information(this, tr("Export"),
-	                         tr("Export is done") + QChar('\n') + QDir::toNativeSeparators(target),
-	                         QMessageBox::Ok);
+	QMessageBox doneBox(QMessageBox::Information, tr("Export"),
+	                    tr("Export is done") + QChar('\n') + QDir::toNativeSeparators(target),
+	                    QMessageBox::NoButton, this);
+	QPushButton *openFileButton = doneBox.addButton(tr("Open file"), QMessageBox::ActionRole);
+	QPushButton *openFolderButton =
+	    doneBox.addButton(tr("Open containing folder"), QMessageBox::ActionRole);
+	doneBox.addButton(QMessageBox::Ok);
+	doneBox.exec();
+
+	if (doneBox.clickedButton() == openFileButton) {
+		if (! QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(target).absoluteFilePath())))
+			QMessageBox::warning(this, tr("Export"),
+			                     tr("Cannot open %1").arg(QDir::toNativeSeparators(target)),
+			                     QMessageBox::Ok);
+	} else if (doneBox.clickedButton() == openFolderButton) {
+		showInFileManager(target);
+	}
 }

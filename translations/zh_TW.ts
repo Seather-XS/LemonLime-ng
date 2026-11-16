@@ -1749,6 +1749,21 @@ Export anyway?</source>
 %1
 仍要導出嗎？</translation>
     </message>
+    <message>
+        <location filename="../src/exportwidget.cpp" line="742"/>
+        <source>Open file</source>
+        <translation>開啟檔案</translation>
+    </message>
+    <message>
+        <location filename="../src/exportwidget.cpp" line="744"/>
+        <source>Open containing folder</source>
+        <translation>開啟所在位置</translation>
+    </message>
+    <message>
+        <location filename="../src/exportwidget.cpp" line="751"/>
+        <source>Cannot open %1</source>
+        <translation>無法開啟 %1</translation>
+    </message>
 </context>
 <context>
     <name>ExtTestCaseModifier</name>

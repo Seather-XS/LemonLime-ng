@@ -1732,6 +1732,21 @@ This cannot be undone.</translation>
 Export anyway?</source>
         <translation></translation>
     </message>
+    <message>
+        <location filename="../src/exportwidget.cpp" line="742"/>
+        <source>Open file</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/exportwidget.cpp" line="744"/>
+        <source>Open containing folder</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/exportwidget.cpp" line="751"/>
+        <source>Cannot open %1</source>
+        <translation></translation>
+    </message>
 </context>
 <context>
     <name>ExtTestCaseModifier</name>
