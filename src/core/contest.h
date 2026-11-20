@@ -51,6 +51,9 @@ class Contest : public QObject {
 	void setNamingCheck(bool);
 	void setNamingPattern(const QString &);
 	const QString &getStatementPdfName() const;
+	// Never-edited contests use "<day>"; a cleared name stays empty.
+	QString statementPdfNamePattern() const;
+	bool isStatementPdfNameSet() const;
 	void setStatementPdfName(const QString &);
 	void evaluateContestantRules();
 
@@ -80,6 +83,7 @@ class Contest : public QObject {
 	bool namingCheck{false};
 	QString namingPattern;
 	QString statementPdfName;
+	bool statementPdfNameSet{false};
 	Settings *settings{};
 	QList<Task *> taskList;
 	QMap<QString, Contestant *> contestantList;

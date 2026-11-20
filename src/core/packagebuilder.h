@@ -30,6 +30,7 @@ class PackageBuilder : public QObject {
 	struct NestedArchive {
 		QString name;
 		QList<Item> items;
+		QString password;
 	};
 
 	struct Plan {
@@ -54,6 +55,12 @@ class PackageBuilder : public QObject {
 	bool wrapInFolder() const { return wrap; }
 	void setNestedZip(bool);
 	bool nestedZip() const { return nested; }
+	void setRegionSubfolders(bool);
+	bool regionSubfolders() const { return regionFolders; }
+	void setRegionPasswords(const QHash<QString, QString> &);
+	QHash<QString, QString> regionPasswords() const { return regionPasswd; }
+	QStringList regionNames() const;
+	bool hasRegionlessContestants() const;
 	void setOneFolderPerTask(bool);
 	bool oneFolderPerTask() const { return perTask; }
 	void setKeepStructure(bool);
@@ -108,12 +115,14 @@ class PackageBuilder : public QObject {
 	Contest *contest{nullptr};
 	bool wrap{false};
 	bool nested{false};
+	bool regionFolders{true};
 	bool perTask{true};
 	bool structure{true};
 	bool samples{false};
 	QStringList statements;
 	EncryptionMethod encryption{Aes256Encryption};
 	QString pass;
+	QHash<QString, QString> regionPasswd;
 	QString error;
 
 	QString cachedFileState;

@@ -917,10 +917,10 @@
      <normaloff>:/icon/document-edit.svg</normaloff>:/icon/document-edit.svg</iconset>
    </property>
    <property name="text">
-    <string>C&amp;hange Contest Name</string>
+    <string>C&amp;hange Contest Day Title</string>
    </property>
    <property name="statusTip">
-    <string>Change the name of this contest...</string>
+    <string>Change the title of the current contest day...</string>
    </property>
   </action>
   <action name="actionRenameProject">
@@ -929,7 +929,7 @@
      <normaloff>:/icon/document-edit.svg</normaloff>:/icon/document-edit.svg</iconset>
    </property>
    <property name="text">
-    <string>Rename &amp;Contest (Project)</string>
+    <string>Rename &amp;Contest</string>
    </property>
    <property name="statusTip">
     <string>Rename the whole contest (the project title)...</string>

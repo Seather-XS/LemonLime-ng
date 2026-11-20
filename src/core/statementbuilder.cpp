@@ -116,6 +116,13 @@ namespace {
   \let\statementoverviewtexttt\texttt
   \renewcommand{\texttt}[1]{\statementoverviewcodesize\statementoverviewtexttt{##1}}%
 }
+% Markdown 分隔线：和页眉线一样，是一条通栏细线。
+\providecommand{\statementhrwidth}{0.2pt}
+\providecommand{\statementhr}{%
+  \par\addvspace{\medskipamount}%
+  \noindent\rule{\linewidth}{\statementhrwidth}%
+  \par\addvspace{\medskipamount}%
+}
 )STMT";
 	}
 
@@ -876,6 +883,9 @@ namespace {
 		text.replace(QRegularExpression(QStringLiteral(R"(\\\[(.*?)\\\])"),
 		                                QRegularExpression::DotMatchesEverythingOption),
 		             QStringLiteral("$$\\1$$"));
+		text.replace(QRegularExpression(QStringLiteral(
+		                 R"(\\begin\{center\}\s*\\rule\{[^{}]*\}\{[^{}]*\}\s*\\end\{center\})")),
+		             QStringLiteral("\n\\statementhr\n"));
 
 		if (insertPageBreaks)
 			text.replace(QStringLiteral("\\section{"), QStringLiteral("\n\\newpage\\section{"));

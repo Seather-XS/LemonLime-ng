@@ -677,6 +677,46 @@ void PackageBuilder::setWrapInFolder(bool value) { wrap = value; }
 
 void PackageBuilder::setNestedZip(bool value) { nested = value; }
 
+void PackageBuilder::setRegionSubfolders(bool value) { regionFolders = value; }
+
+void PackageBuilder::setRegionPasswords(const QHash<QString, QString> &values) {
+	regionPasswd.clear();
+
+	for (auto it = values.begin(); it != values.end(); ++it)
+		if (! it.value().isEmpty())
+			regionPasswd.insert(it.key().trimmed(), it.value());
+}
+
+auto PackageBuilder::regionNames() const -> QStringList {
+	QStringList names;
+
+	if (! contest || ! contest->getRegionEnabled())
+		return names;
+
+	for (Contestant *contestant : contest->getContestantList()) {
+		const QString region = contestant->getRegion().trimmed();
+
+		if (! region.isEmpty() && ! names.contains(region))
+			names.append(region);
+	}
+
+	std::sort(names.begin(), names.end(), [](const QString &left, const QString &right) {
+		return QString::compare(left, right, Qt::CaseInsensitive) < 0;
+	});
+	return names;
+}
+
+auto PackageBuilder::hasRegionlessContestants() const -> bool {
+	if (! contest || ! contest->getRegionEnabled())
+		return false;
+
+	for (Contestant *contestant : contest->getContestantList())
+		if (contestant->getRegion().trimmed().isEmpty())
+			return true;
+
+	return false;
+}
+
 void PackageBuilder::setOneFolderPerTask(bool value) { perTask = value; }
 
 void PackageBuilder::setKeepStructure(bool value) { structure = value; }
@@ -748,10 +788,30 @@ void PackageBuilder::syncCachedState() {
 }
 
 auto PackageBuilder::inputKey() const -> QString {
+	QStringList regionParts;
+	QStringList regionKeys = regionPasswd.keys();
+	std::sort(regionKeys.begin(), regionKeys.end());
+
+	for (const QString &key : regionKeys)
+		regionParts << key + QChar('\x1e') + regionPasswd.value(key);
+
+	QStringList contestantParts;
+
+	if (contest)
+		for (Contestant *contestant : contest->getContestantList())
+			contestantParts << contestant->getContestantName() + QChar('\x1e') +
+			                       contestant->getRegion().trimmed();
+
+	std::sort(contestantParts.begin(), contestantParts.end());
+
 	const QStringList parts{
 	    QString::number(int(packageKind)),
 	    QString::number(wrap ? 1 : 0),
 	    QString::number(nested ? 1 : 0),
+	    QString::number(regionFolders ? 1 : 0),
+	    regionParts.join(QChar('\x1f')),
+	    QString::number(contest && contest->getRegionEnabled() ? 1 : 0),
+	    contestantParts.join(QChar('\x1f')),
 	    QString::number(perTask ? 1 : 0),
 	    QString::number(structure ? 1 : 0),
 	    QString::number(samples ? 1 : 0),
@@ -1226,16 +1286,22 @@ auto PackageBuilder::collectAnswersPackage(Plan &plan) -> bool {
 
 	for (auto it = groups.begin(); it != groups.end(); ++it) {
 		QList<Item> groupItems;
+		QSet<QString> placed;
 
 		for (auto *contestant : it.value()) {
 			const QString folder = Lemon::common::FileNameSafePart(contestant->getContestantName(),
 			                                                      QStringLiteral("contestant"));
 			const QString source = QDir(dayRoot()).absoluteFilePath(contestant->getSourceFolder());
 
-			Item dir;
-			dir.archivePath = folder;
-			dir.isDirectory = true;
-			groupItems.append(dir);
+			if (placed.contains(folder)) {
+				emit logMessage(tr("Duplicate file name skipped: %1").arg(folder));
+			} else {
+				placed.insert(folder);
+				Item dir;
+				dir.archivePath = folder;
+				dir.isDirectory = true;
+				groupItems.append(dir);
+			}
 
 			const QDir sourceDir(source);
 			QDirIterator iterator(source, QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot,
@@ -1246,6 +1312,13 @@ auto PackageBuilder::collectAnswersPackage(Plan &plan) -> bool {
 				Item file;
 				file.archivePath = folder + QChar('/') + sourceDir.relativeFilePath(iterator.filePath());
 				file.sourcePath = iterator.filePath();
+
+				if (placed.contains(file.archivePath)) {
+					emit logMessage(tr("Duplicate file name skipped: %1").arg(file.archivePath));
+					continue;
+				}
+
+				placed.insert(file.archivePath);
 				groupItems.append(file);
 			}
 		}
@@ -1255,10 +1328,22 @@ auto PackageBuilder::collectAnswersPackage(Plan &plan) -> bool {
 
 	if (! byRegion) {
 		QList<Item> content = grouped.value(QString());
+		QString prefix;
 
-		for (auto &item : content) {
-			if (wrap)
-				item.archivePath = dayFolder + QChar('/') + item.archivePath;
+		if (wrap)
+			prefix += dayFolder + QChar('/');
+
+		if (regionFolders)
+			prefix += QStringLiteral("answers") + QChar('/');
+
+		for (auto &item : content)
+			item.archivePath = prefix + item.archivePath;
+
+		if (regionFolders) {
+			Item dir;
+			dir.archivePath = prefix.left(prefix.size() - 1);
+			dir.isDirectory = true;
+			content.prepend(dir);
 		}
 
 		if (wrap) {
@@ -1268,12 +1353,12 @@ auto PackageBuilder::collectAnswersPackage(Plan &plan) -> bool {
 			content.prepend(dir);
 		}
 
-		if (nested)
-			plan.archives.append({innerArchiveName(), content});
-		else
-			plan.items = content;
+		plan.items = content;
 
-		emit logMessage(tr("%1: %2 file(s)").arg(dayFolder).arg(content.size()));
+		const QString label =
+		    regionFolders ? (wrap ? dayFolder + QStringLiteral("/answers") : QStringLiteral("answers"))
+		                  : dayFolder;
+		emit logMessage(tr("%1: %2 file(s)").arg(label).arg(content.size()));
 		return true;
 	}
 
@@ -1287,45 +1372,36 @@ auto PackageBuilder::collectAnswersPackage(Plan &plan) -> bool {
 	}
 
 	QSet<QString> dirs;
-	QSet<QString> placed;
+	QSet<QString> usedLabels;
 
 	for (auto it = grouped.begin(); it != grouped.end(); ++it) {
 		const QString region = it.key();
-		const QString label =
-		    region.isEmpty() ? dayFolder : Lemon::common::FileNameSafePart(region, QStringLiteral("region"));
-		const QString base = dayPrefix + (region.isEmpty() ? QString() : label + QChar('/'));
-		const QList<Item> groupItems = it.value();
-		int count = 0;
+		const QString rawLabel =
+		    region.isEmpty() ? QStringLiteral("region")
+		                     : Lemon::common::FileNameSafePart(region, QStringLiteral("region"));
+		QString label = rawLabel;
 
-		if (! region.isEmpty() && ! dirs.contains(dayPrefix + label)) {
-			const QString folderPath = dayPrefix + label;
-			dirs.insert(folderPath);
+		for (int suffix = 2; usedLabels.contains(label); ++suffix)
+			label = rawLabel + QChar('_') + QString::number(suffix);
+
+		usedLabels.insert(label);
+
+		if (regionFolders && ! dirs.contains(dayPrefix + label)) {
+			dirs.insert(dayPrefix + label);
 			Item dir;
-			dir.archivePath = folderPath;
+			dir.archivePath = dayPrefix + label;
 			dir.isDirectory = true;
 			plan.items.append(dir);
 		}
 
-		for (const Item &item : groupItems) {
-			Item copy = item;
-			copy.archivePath = base + item.archivePath;
+		NestedArchive archive;
+		archive.name = regionFolders ? dayPrefix + label + QStringLiteral("/answers.zip")
+		                             : dayPrefix + QStringLiteral("answers_") + label + QStringLiteral(".zip");
+		archive.items = it.value();
+		archive.password = regionPasswd.value(region);
+		plan.archives.append(archive);
 
-			if (placed.contains(copy.archivePath)) {
-				emit logMessage(tr("Duplicate file name skipped: %1").arg(copy.archivePath));
-				continue;
-			}
-
-			placed.insert(copy.archivePath);
-			plan.items.append(copy);
-			++count;
-		}
-
-		if (nested) {
-			plan.archives.append({dayPrefix + label + QStringLiteral(".zip"), groupItems});
-			count += groupItems.size();
-		}
-
-		emit logMessage(tr("%1: %2 file(s)").arg(label).arg(count));
+		emit logMessage(tr("%1: %2 file(s)").arg(archive.name).arg(archive.items.size()));
 	}
 
 	return true;
@@ -1426,7 +1502,8 @@ auto PackageBuilder::build() -> bool {
 	for (const NestedArchive &archive : plan.archives) {
 		QBuffer buffer;
 		buffer.open(QIODevice::WriteOnly);
-		std::unique_ptr<ArchiveWriter> inner = makeWriter(&buffer, pass.toUtf8(), encryption);
+		const QByteArray archivePassword = archive.password.isEmpty() ? pass.toUtf8() : archive.password.toUtf8();
+		std::unique_ptr<ArchiveWriter> inner = makeWriter(&buffer, archivePassword, encryption);
 		int innerFiles = 0;
 		int innerDirs = 0;
 
@@ -1438,6 +1515,9 @@ auto PackageBuilder::build() -> bool {
 
 		emit logMessage(
 		    tr("%1: %2 folder(s), %3 file(s)").arg(archive.name).arg(innerDirs).arg(innerFiles));
+
+		if (! archive.password.isEmpty())
+			emit logMessage(tr("%1 is encrypted with its own password").arg(archive.name));
 
 		writer->addFile(archive.name, buffer.data());
 		++fileCount;

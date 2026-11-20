@@ -176,7 +176,7 @@ QString StatementEditWidget::markdownPath() {
 
 QString StatementEditWidget::pdfFileName() const {
 	return Lemon::common::ResolveStatementPdfName(
-	           curContest ? curContest->getStatementPdfName() : QString(), dayFileName, dayTitle,
+	           curContest ? curContest->statementPdfNamePattern() : QString(), dayFileName, dayTitle,
 	           contestTitle) +
 	       QStringLiteral(".pdf");
 }
@@ -192,7 +192,7 @@ void StatementEditWidget::setDayContext(Contest *contest, const QString &dayFile
 
 	if (pdfNameEdit) {
 		QSignalBlocker blocker(pdfNameEdit);
-		pdfNameEdit->setText(curContest ? curContest->getStatementPdfName() : QString());
+		pdfNameEdit->setText(curContest ? curContest->statementPdfNamePattern() : QString());
 		pdfNameEdit->setPlaceholderText(QStringLiteral("statement"));
 	}
 

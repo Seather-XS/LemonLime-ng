@@ -1670,23 +1670,8 @@ This cannot be undone.</translation>
         <translation></translation>
     </message>
     <message>
-        <location filename="../src/exportwidget.cpp" line="248"/>
-        <source>Give every region its own inner zip</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location filename="../src/exportwidget.cpp" line="249"/>
-        <source>The outer answers.zip will also hold one &lt;region&gt;.zip per region.</source>
-        <translation></translation>
-    </message>
-    <message>
         <location filename="../src/exportwidget.cpp" line="246"/>
         <source>Also wrap everything in a folder named after the contest day file</source>
-        <translation></translation>
-    </message>
-    <message>
-        <location filename="../src/exportwidget.cpp" line="247"/>
-        <source>Gives &lt;day&gt;/ and, when regions are enabled, &lt;day&gt;/&lt;region&gt;/ for every region.</source>
         <translation></translation>
     </message>
     <message>
@@ -1745,6 +1730,47 @@ Export anyway?</source>
     <message>
         <location filename="../src/exportwidget.cpp" line="751"/>
         <source>Cannot open %1</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/exportwidget.cpp" line="384"/>
+        <source>Put each region&apos;s answers.zip in its own folder</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/exportwidget.cpp" line="385"/>
+        <source>Checked: the outer answers.zip holds &lt;region&gt;/answers.zip for every region. Unchecked: it holds answers_&lt;region&gt;.zip for every region.</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/exportwidget.cpp" line="400"/>
+        <source>Put everything inside an answers/ folder</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/exportwidget.cpp" line="402"/>
+        <source>Checked: the outer answers.zip holds one answers/ folder with every contestant inside it. Unchecked: the contestant folders sit at the top level.</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/exportwidget.cpp" line="294"/>
+        <source>Region passwords</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/exportwidget.cpp" line="197"/>
+        <location filename="../src/exportwidget.cpp" line="295"/>
+        <source>Show passwords</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/exportwidget.cpp" line="533"/>
+        <source>(no region)</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/exportwidget.cpp" line="885"/>
+        <source>Fill in a password for these regions, or untick them: %1</source>
         <translation></translation>
     </message>
 </context>
@@ -2975,18 +3001,18 @@ Depends: </source>
     </message>
     <message>
         <location filename="../src/forms/lemon.ui" line="904"/>
-        <source>C&amp;hange Contest Name</source>
+        <source>C&amp;hange Contest Day Title</source>
         <translation></translation>
     </message>
     <message>
         <location filename="../src/forms/lemon.ui" line="907"/>
-        <source>Change the name of this contest...</source>
+        <source>Change the title of the current contest day...</source>
         <translation></translation>
     </message>
     <message>
         <location filename="../src/forms/lemon.ui" line="916"/>
-        <source>Rename &amp;Contest (Project)</source>
-        <translation>Rename &amp;Contest (Project)</translation>
+        <source>Rename &amp;Contest</source>
+        <translation></translation>
     </message>
     <message>
         <location filename="../src/forms/lemon.ui" line="919"/>
@@ -3229,10 +3255,14 @@ Depends: </source>
         <translation></translation>
     </message>
     <message>
-        <location filename="../src/lemon.cpp" line="1401"/>
-        <location filename="../src/lemon.cpp" line="1406"/>
-        <location filename="../src/lemon.cpp" line="1410"/>
-        <location filename="../src/lemon.cpp" line="1653"/>
+        <location filename="../src/lemon.cpp" line="1507"/>
+        <location filename="../src/lemon.cpp" line="1512"/>
+        <location filename="../src/lemon.cpp" line="1517"/>
+        <source>Change Contest Day Title</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/lemon.cpp" line="1806"/>
         <source>Rename Contest</source>
         <translation></translation>
     </message>
@@ -3671,6 +3701,11 @@ No: remove it from the contest only.</translation>
     <message>
         <location filename="../src/core/packagebuilder.cpp" line="614"/>
         <source>Statement file not found: %1</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1484"/>
+        <source>%1 is encrypted with its own password</source>
         <translation></translation>
     </message>
 </context>

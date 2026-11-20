@@ -204,7 +204,16 @@ void Contest::setNamingPattern(const QString &pattern) { namingPattern = pattern
 
 auto Contest::getStatementPdfName() const -> const QString & { return statementPdfName; }
 
-void Contest::setStatementPdfName(const QString &name) { statementPdfName = name.trimmed(); }
+auto Contest::statementPdfNamePattern() const -> QString {
+	return statementPdfNameSet ? statementPdfName : QStringLiteral("<day>");
+}
+
+auto Contest::isStatementPdfNameSet() const -> bool { return statementPdfNameSet; }
+
+void Contest::setStatementPdfName(const QString &name) {
+	statementPdfName = name.trimmed();
+	statementPdfNameSet = true;
+}
 
 void Contest::evaluateContestantRules() {
 	const bool namingActive = namingCheck && ! namingPattern.isEmpty();
@@ -606,6 +615,7 @@ void Contest::writeToJson(QJsonObject &out) {
 	WRITE_JSON(out, namingCheck);
 	WRITE_JSON(out, namingPattern);
 	WRITE_JSON(out, statementPdfName);
+	WRITE_JSON(out, statementPdfNameSet);
 
 	QJsonArray tasks;
 
@@ -657,6 +667,9 @@ int Contest::readFromJson(const QJsonObject &in) {
 	READ_JSON(in, namingCheck);
 	READ_JSON(in, namingPattern);
 	READ_JSON(in, statementPdfName);
+	// Older files have no flag: a saved name means it was set, an empty one was never touched.
+	statementPdfNameSet =
+	    in.value(QStringLiteral("statementPdfNameSet")).toBool(! statementPdfName.trimmed().isEmpty());
 
 	QJsonArray tasks;
 	READ_JSON(in, tasks);

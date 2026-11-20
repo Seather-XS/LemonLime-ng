@@ -303,6 +303,8 @@ void LemonLime::showContestSettingsDialog() {
 		refreshSummary();
 		ui->resultViewer->refreshViewer();
 		ui->statisticsBrowser->refresh();
+		// Regions (and the other contest settings) change what the export tab offers.
+		ui->exportWidget->scheduleRefresh();
 		saveContest(curFile);
 	}
 
@@ -1504,16 +1506,17 @@ void LemonLime::exportStatistics() { StatisticsBrowser::exportStatistics(this, c
 
 void LemonLime::changeContestName() {
 	if (! curContest) {
-		QMessageBox::warning(this, tr("Rename Contest"), tr("No Contest Yet"));
+		QMessageBox::warning(this, tr("Change Contest Day Title"), tr("No Contest Yet"));
 		return;
 	}
 
 	bool confirmed = false;
-	QString newName = QInputDialog::getText(this, tr("Rename Contest"), tr("Write the name you want."),
-	                                        QLineEdit::Normal, tr("New Name"), &confirmed);
+	QString newName = QInputDialog::getText(this, tr("Change Contest Day Title"),
+	                                        tr("Write the name you want."), QLineEdit::Normal,
+	                                        tr("New Name"), &confirmed);
 
 	if (! confirmed) {
-		QMessageBox::warning(this, tr("Rename Contest"), tr("The name did not changes."));
+		QMessageBox::warning(this, tr("Change Contest Day Title"), tr("The name did not changes."));
 		return;
 	}
 

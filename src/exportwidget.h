@@ -9,7 +9,9 @@
 #include <QHash>
 #include <QIcon>
 #include <QList>
+#include <QPair>
 #include <QString>
+#include <QStringList>
 #include <QWidget>
 
 #include <memory>
@@ -19,6 +21,7 @@ class PackageBuilder;
 class QCheckBox;
 class QComboBox;
 class QFileIconProvider;
+class QGridLayout;
 class QGroupBox;
 class QLabel;
 class QLineEdit;
@@ -26,6 +29,7 @@ class QListWidget;
 class QPlainTextEdit;
 class QPushButton;
 class QTimer;
+class QToolButton;
 class QTreeWidget;
 class QTreeWidgetItem;
 
@@ -74,6 +78,11 @@ class ExportWidget : public QWidget {
 	void reloadStatementFiles();
 	QStringList checkedStatementFiles() const;
 	QStringList missingStatementFiles() const;
+	bool regionAnswersActive() const;
+	QList<QPair<QString, QString>> regionEntries() const;
+	void rebuildRegionPasswordRows();
+	void collectRegionPasswords();
+	QStringList regionsWithoutPassword() const;
 
 	Contest *curContest{nullptr};
 	PackageBuilder *builder{nullptr};
@@ -102,6 +111,15 @@ class ExportWidget : public QWidget {
 	QCheckBox *encryptBox{nullptr};
 	QCheckBox *showPasswordBox{nullptr};
 	QLineEdit *passwordEdit{nullptr};
+	QWidget *passwordRowWidget{nullptr};
+	QToolButton *regionPasswordToggle{nullptr};
+	QWidget *regionPasswordPanel{nullptr};
+	QGridLayout *regionPasswordGrid{nullptr};
+	QCheckBox *regionPasswordShowBox{nullptr};
+	QHash<QString, QCheckBox *> regionPasswordChecks;
+	QHash<QString, QLineEdit *> regionPasswordEdits;
+	QStringList regionPasswordKeys;
+	QHash<QString, QString> regionPasswords;
 	QGroupBox *contentsBox{nullptr};
 	QTreeWidget *contentTree{nullptr};
 	QPushButton *refreshButton{nullptr};

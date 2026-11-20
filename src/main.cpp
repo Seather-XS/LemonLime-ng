@@ -106,7 +106,7 @@ namespace {
 		QString dayTitle;
 		readProjectContext(dayFile, projectTitle, dayTitle);
 		const QString contestTitle = projectTitle.isEmpty() ? contest.getContestTitle() : projectTitle;
-		return Lemon::common::ResolveStatementPdfName(contest.getStatementPdfName(),
+		return Lemon::common::ResolveStatementPdfName(contest.statementPdfNamePattern(),
 		                                              QFileInfo(dayFile).completeBaseName(), dayTitle,
 		                                              contestTitle) +
 		       QStringLiteral(".pdf");
@@ -552,6 +552,7 @@ int main(int argc, char *argv[]) {
 		bool statementGiven = false;
 		QStringList statements;
 		QString password;
+		QHash<QString, QString> regionPasswords;
 		PackageBuilder::Kind kind = PackageBuilder::ContestantPackage;
 
 		for (int i = 3; i < argc; i++) {
@@ -578,7 +579,13 @@ int main(int argc, char *argv[]) {
 					kind = PackageBuilder::ContestantPackage;
 			} else if (option == QLatin1String("--password") && i + 1 < argc)
 				password = QString::fromLocal8Bit(argv[++i]);
-			else if (option == QLatin1String("--statement") && i + 1 < argc) {
+			else if (option == QLatin1String("--region-password") && i + 1 < argc) {
+				const QString value = QString::fromLocal8Bit(argv[++i]);
+				const int separator = value.indexOf(QChar('='));
+
+				if (separator > 0)
+					regionPasswords.insert(value.left(separator), value.mid(separator + 1));
+			} else if (option == QLatin1String("--statement") && i + 1 < argc) {
 				statementGiven = true;
 				statements << QString::fromLocal8Bit(argv[++i]);
 			} else if (option == QLatin1String("--no-statement"))
@@ -602,10 +609,12 @@ int main(int argc, char *argv[]) {
 		builder.setContest(&contest);
 		builder.setWrapInFolder(wrap);
 		builder.setNestedZip(nested);
+		builder.setRegionSubfolders(structure);
 		builder.setOneFolderPerTask(perTask);
 		builder.setKeepStructure(structure);
 		builder.setIncludeSamples(samples);
 		builder.setPassword(password);
+		builder.setRegionPasswords(regionPasswords);
 		builder.setEncryptionMethod(PackageBuilder::Aes256Encryption);
 		builder.setStatementFiles(statementGiven ? statements
 		                                         : QStringList{resolvedStatementFileName(dayFile, contest)});
@@ -658,7 +667,7 @@ int main(int argc, char *argv[]) {
 			stream << "day=" << QFileInfo(dayFile).completeBaseName() << '\n';
 			stream << "title-day=" << dayTitle << '\n';
 			stream << "title=" << (projectTitle.isEmpty() ? contest.getContestTitle() : projectTitle) << '\n';
-			stream << "pattern=" << contest.getStatementPdfName() << '\n';
+			stream << "pattern=" << contest.statementPdfNamePattern() << '\n';
 			stream << "file=" << resolvedStatementFileName(dayFile, contest) << '\n';
 		}
 
@@ -1049,6 +1058,26 @@ int main(int argc, char *argv[]) {
 			problems++;
 			report << QStringLiteral("no PDF name edit found");
 		} else {
+			if (! contest.isStatementPdfNameSet()) {
+				// A contest that never set a name starts with "<day>", and deleting it stays deleted.
+				const QString widgetTitle = projectTitle.isEmpty() ? contest.getContestTitle() : projectTitle;
+				report << QStringLiteral("initial name=%1").arg(nameEdit->text());
+
+				if (nameEdit->text() != QStringLiteral("<day>"))
+					problems++;
+
+				nameEdit->setText(QString());
+				settle();
+				widget.setDayContext(&contest, QFileInfo(dayFile).completeBaseName(), dayTitle,
+				                     widgetTitle);
+				const QString clearedFile = widget.pdfFileName();
+				report << QStringLiteral("after clearing: name='%1' file=%2")
+				              .arg(nameEdit->text(), clearedFile);
+
+				if (! nameEdit->text().isEmpty() || clearedFile != QStringLiteral("statement.pdf"))
+					problems++;
+			}
+
 			nameEdit->setText(pattern);
 			settle();
 			const QString got = widget.pdfFileName();

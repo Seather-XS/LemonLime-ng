@@ -18,6 +18,7 @@
 #include <QFileInfo>
 #include <QFontDatabase>
 #include <QGroupBox>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -30,6 +31,7 @@
 #include <QSignalBlocker>
 #include <QStyle>
 #include <QTimer>
+#include <QToolButton>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 #include <algorithm>
@@ -163,17 +165,39 @@ void ExportWidget::buildUi() {
 	optionsLayout->addLayout(statementRow);
 	encryptBox = new QCheckBox(tr("Encrypt with a password"), optionsBox);
 	optionsLayout->addWidget(encryptBox);
-	auto *passwordRow = new QHBoxLayout();
-	passwordRow->addSpacing(24);
-	passwordRow->addWidget(new QLabel(tr("Password:"), optionsBox));
-	passwordEdit = new QLineEdit(optionsBox);
+	passwordRowWidget = new QWidget(optionsBox);
+	auto *passwordRow = new QHBoxLayout(passwordRowWidget);
+	passwordRow->setContentsMargins(24, 0, 0, 0);
+	passwordRow->addWidget(new QLabel(tr("Password:"), passwordRowWidget));
+	passwordEdit = new QLineEdit(passwordRowWidget);
 	passwordEdit->setEchoMode(QLineEdit::Password);
 	passwordEdit->setEnabled(false);
 	passwordRow->addWidget(passwordEdit, 1);
-	showPasswordBox = new QCheckBox(tr("Show"), optionsBox);
+	showPasswordBox = new QCheckBox(tr("Show"), passwordRowWidget);
 	showPasswordBox->setEnabled(false);
 	passwordRow->addWidget(showPasswordBox);
-	optionsLayout->addLayout(passwordRow);
+	optionsLayout->addWidget(passwordRowWidget);
+
+	regionPasswordToggle = new QToolButton(optionsBox);
+	regionPasswordToggle->setObjectName(QStringLiteral("regionPasswordToggle"));
+	regionPasswordToggle->setCheckable(true);
+	regionPasswordToggle->setChecked(false);
+	regionPasswordToggle->setAutoRaise(true);
+	regionPasswordToggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+	regionPasswordToggle->setArrowType(Qt::RightArrow);
+	optionsLayout->addWidget(regionPasswordToggle);
+
+	regionPasswordPanel = new QWidget(optionsBox);
+	auto *regionPanelLayout = new QVBoxLayout(regionPasswordPanel);
+	regionPanelLayout->setContentsMargins(24, 0, 0, 0);
+	regionPasswordGrid = new QGridLayout();
+	regionPasswordGrid->setContentsMargins(0, 0, 0, 0);
+	regionPasswordGrid->setColumnStretch(1, 1);
+	regionPanelLayout->addLayout(regionPasswordGrid);
+	regionPasswordShowBox = new QCheckBox(tr("Show passwords"), regionPasswordPanel);
+	regionPanelLayout->addWidget(regionPasswordShowBox);
+	regionPasswordPanel->setVisible(false);
+	optionsLayout->addWidget(regionPasswordPanel);
 	layout->addWidget(optionsBox);
 
 	contentsBox = new QGroupBox(tr("Package contents"), this);
@@ -231,6 +255,16 @@ void ExportWidget::buildUi() {
 	});
 	connect(encryptBox, &QCheckBox::toggled, this, [this] { optionsChanged(); });
 	connect(passwordEdit, &QLineEdit::textChanged, this, &ExportWidget::passwordChanged);
+	connect(regionPasswordToggle, &QToolButton::toggled, this, [this](bool expanded) {
+		regionPasswordPanel->setVisible(expanded && regionAnswersActive());
+		regionPasswordToggle->setArrowType(expanded ? Qt::DownArrow : Qt::RightArrow);
+	});
+	connect(regionPasswordShowBox, &QCheckBox::toggled, this, [this](bool shown) {
+		const auto mode = shown ? QLineEdit::Normal : QLineEdit::Password;
+
+		for (auto *edit : regionPasswordEdits)
+			edit->setEchoMode(mode);
+	});
 	connect(showPasswordBox, &QCheckBox::toggled, this, [this] {
 		passwordEdit->setEchoMode(showPasswordBox->isChecked() ? QLineEdit::Normal : QLineEdit::Password);
 	});
@@ -257,6 +291,9 @@ void ExportWidget::retranslate() {
 	statementNoneButton->setText(tr("Clear"));
 	encryptBox->setText(tr("Encrypt with a password"));
 	showPasswordBox->setText(tr("Show"));
+	regionPasswordToggle->setText(tr("Region passwords"));
+	regionPasswordShowBox->setText(tr("Show passwords"));
+	regionPasswordKeys.clear();
 	contentsBox->setTitle(tr("Package contents"));
 	logBox->setTitle(tr("Export log"));
 	refreshButton->setText(tr("Refresh"));
@@ -270,27 +307,55 @@ void ExportWidget::retranslate() {
 void ExportWidget::syncOptionWidgets() {
 	const bool testData = builder->kind() == PackageBuilder::TestDataPackage;
 	const bool answers = builder->kind() == PackageBuilder::AnswersPackage;
+	const bool regionAnswers = regionAnswersActive();
 
 	perTaskBox->setVisible(testData);
-	structureBox->setVisible(testData);
+	structureBox->setVisible(testData || answers);
 	samplesBox->setVisible(testData);
 	const bool showStatement = ! testData && ! answers;
 	statementLabel->setVisible(showStatement);
 	statementList->setVisible(showStatement);
 	statementAllButton->setVisible(showStatement);
 	statementNoneButton->setVisible(showStatement);
+	nestedBox->setVisible(! answers);
+	encryptBox->setVisible(! regionAnswers);
+	passwordRowWidget->setVisible(! regionAnswers);
+	regionPasswordToggle->setVisible(regionAnswers);
+	regionPasswordPanel->setVisible(regionAnswers && regionPasswordToggle->isChecked());
 
-	if (answers) {
+	if (answers)
 		wrapBox->setText(tr("Also wrap everything in a folder named after the contest day file"));
-		wrapBox->setToolTip(tr("Gives <day>/ and, when regions are enabled, <day>/<region>/ for every region."));
-		nestedBox->setText(tr("Give every region its own inner zip"));
-		nestedBox->setToolTip(tr("The outer answers.zip will also hold one <region>.zip per region."));
-	} else {
+	else
 		wrapBox->setText(tr("Wrap everything in a folder named after the contest day file"));
-		wrapBox->setToolTip(tr("Adds one more level: the .zip contains a <day>/ folder holding everything."));
+
+	wrapBox->setToolTip(tr("Adds one more level: the .zip contains a <day>/ folder holding everything."));
+
+	if (! answers) {
 		nestedBox->setText(tr("Nest an inner zip named %1").arg(builder->innerArchiveName()));
 		nestedBox->setToolTip(
 		    tr("The outer .zip will hold nothing but the inner zip; all the content lives inside it."));
+	}
+
+	if (regionAnswers) {
+		structureBox->setEnabled(true);
+		structureBox->setText(tr("Put each region's answers.zip in its own folder"));
+		structureBox->setToolTip(tr("Checked: the outer answers.zip holds <region>/answers.zip for every "
+		                            "region. Unchecked: it holds answers_<region>.zip for every region."));
+		QStringList keys;
+
+		for (const auto &entry : regionEntries())
+			keys.append(entry.first);
+
+		if (keys != regionPasswordKeys)
+			rebuildRegionPasswordRows();
+	} else if (answers) {
+		structureBox->setEnabled(true);
+		structureBox->setText(tr("Put everything inside an answers/ folder"));
+		structureBox->setToolTip(
+		    tr("Checked: the outer answers.zip holds one answers/ folder with every contestant inside it. "
+		       "Unchecked: the contestant folders sit at the top level."));
+	} else if (testData) {
+		structureBox->setText(tr("Keep the original folder structure (data/, graders/, ...)"));
 	}
 
 	if (! testData)
@@ -450,11 +515,113 @@ void ExportWidget::statementChanged() {
 	scheduleRefresh();
 }
 
+bool ExportWidget::regionAnswersActive() const {
+	return curContest && curContest->getRegionEnabled() &&
+	       builder->kind() == PackageBuilder::AnswersPackage;
+}
+
+auto ExportWidget::regionEntries() const -> QList<QPair<QString, QString>> {
+	QList<QPair<QString, QString>> entries;
+
+	if (! curContest || ! curContest->getRegionEnabled())
+		return entries;
+
+	for (const QString &region : builder->regionNames())
+		entries.append({region, region});
+
+	if (builder->hasRegionlessContestants())
+		entries.append({QString(), tr("(no region)")});
+
+	return entries;
+}
+
+void ExportWidget::rebuildRegionPasswordRows() {
+	while (QLayoutItem *item = regionPasswordGrid->takeAt(0)) {
+		delete item->widget();
+		delete item;
+	}
+
+	regionPasswordKeys.clear();
+	regionPasswordChecks.clear();
+	regionPasswordEdits.clear();
+
+	int row = 0;
+
+	for (const auto &entry : regionEntries()) {
+		const QString key = entry.first;
+		auto *check = new QCheckBox(entry.second, regionPasswordPanel);
+		auto *edit = new QLineEdit(regionPasswordPanel);
+		edit->setEchoMode(regionPasswordShowBox->isChecked() ? QLineEdit::Normal : QLineEdit::Password);
+		regionPasswordGrid->addWidget(check, row, 0);
+		regionPasswordGrid->addWidget(edit, row, 1);
+		++row;
+
+		const QString stored = regionPasswords.value(key);
+		{
+			QSignalBlocker checkBlocker(check);
+			QSignalBlocker editBlocker(edit);
+			check->setChecked(! stored.isEmpty());
+			edit->setText(stored);
+			edit->setEnabled(! stored.isEmpty());
+		}
+
+		regionPasswordKeys.append(key);
+		regionPasswordChecks.insert(key, check);
+		regionPasswordEdits.insert(key, edit);
+
+		connect(check, &QCheckBox::toggled, this, [this, key, edit](bool enabled) {
+			edit->setEnabled(enabled);
+
+			if (enabled) {
+				edit->setFocus();
+				regionPasswords.insert(key, edit->text());
+			} else {
+				regionPasswords.remove(key);
+			}
+
+			syncOptions();
+		});
+		connect(edit, &QLineEdit::textChanged, this, [this, key, edit] {
+			if (regionPasswordChecks.value(key) && regionPasswordChecks.value(key)->isChecked())
+				regionPasswords.insert(key, edit->text());
+
+			syncOptions();
+		});
+	}
+}
+
+void ExportWidget::collectRegionPasswords() {
+	regionPasswords.clear();
+
+	for (auto it = regionPasswordChecks.begin(); it != regionPasswordChecks.end(); ++it) {
+		if (! it.value()->isChecked())
+			continue;
+
+		const QLineEdit *edit = regionPasswordEdits.value(it.key());
+		regionPasswords.insert(it.key(), edit ? edit->text() : QString());
+	}
+}
+
+auto ExportWidget::regionsWithoutPassword() const -> QStringList {
+	QStringList missing;
+
+	for (auto it = regionPasswordChecks.begin(); it != regionPasswordChecks.end(); ++it) {
+		const QLineEdit *edit = regionPasswordEdits.value(it.key());
+
+		if (it.value()->isChecked() && (! edit || edit->text().isEmpty()))
+			missing.append(it.value()->text());
+	}
+
+	return missing;
+}
+
 void ExportWidget::showEvent(QShowEvent *event) {
 	QWidget::showEvent(event);
 
 	if (needsRefresh || builder->fileState() != cachedFileState)
 		scheduleRefresh();
+	else
+		syncOptionWidgets();
 }
 
 void ExportWidget::scheduleRefresh() {
@@ -480,6 +647,7 @@ void ExportWidget::optionsChanged() {
 	passwordEdit->setEnabled(encrypt);
 	showPasswordBox->setEnabled(encrypt);
 	syncOptions();
+	syncOptionWidgets();
 	scheduleRefresh();
 }
 
@@ -500,14 +668,19 @@ void ExportWidget::perTaskToggled() {
 void ExportWidget::samplesToggled() { optionsChanged(); }
 
 void ExportWidget::syncOptions() {
+	const bool answers = builder->kind() == PackageBuilder::AnswersPackage;
+	const bool regionAnswers = regionAnswersActive();
 	builder->setWrapInFolder(wrapBox->isChecked());
-	builder->setNestedZip(nestedBox->isChecked());
+	builder->setNestedZip(answers ? false : nestedBox->isChecked());
+	builder->setRegionSubfolders(structureBox->isChecked());
 	builder->setOneFolderPerTask(perTaskBox->isChecked());
 	builder->setKeepStructure(structureBox->isChecked());
 	builder->setIncludeSamples(samplesBox->isChecked());
 	builder->setStatementFiles(checkedStatementFiles());
 	builder->setEncryptionMethod(PackageBuilder::Aes256Encryption);
-	builder->setPassword(encryptBox->isChecked() ? passwordEdit->text() : QString());
+	// With regions the outer answers.zip stays unencrypted; every region zip is encrypted on its own.
+	builder->setPassword(! regionAnswers && encryptBox->isChecked() ? passwordEdit->text() : QString());
+	builder->setRegionPasswords(regionAnswers ? regionPasswords : QHash<QString, QString>());
 }
 
 auto ExportWidget::folderNode(QTreeWidgetItem *root, const QString &path) -> QTreeWidgetItem * {
@@ -698,9 +871,21 @@ void ExportWidget::exportClicked() {
 	if (! curContest)
 		return;
 
+	collectRegionPasswords();
 	syncOptions();
 
-	if (encryptBox->isChecked() && passwordEdit->text().isEmpty()) {
+	if (regionAnswersActive()) {
+		const QStringList missing = regionsWithoutPassword();
+
+		if (! missing.isEmpty()) {
+			QMessageBox::warning(
+			    this, tr("Export"),
+			    tr("Fill in a password for these regions, or untick them: %1")
+			        .arg(missing.join(QStringLiteral("、"))),
+			    QMessageBox::Ok);
+			return;
+		}
+	} else if (encryptBox->isChecked() && passwordEdit->text().isEmpty()) {
 		QMessageBox::warning(this, tr("Export"), tr("Please type a password first."), QMessageBox::Ok);
 		return;
 	}

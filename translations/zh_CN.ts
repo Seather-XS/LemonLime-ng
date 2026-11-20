@@ -1685,24 +1685,9 @@ This cannot be undone.</source>
         <translation>有试题的数据文件重名，不能放在同一个目录里。</translation>
     </message>
     <message>
-        <location filename="../src/exportwidget.cpp" line="248"/>
-        <source>Give every region its own inner zip</source>
-        <translation>每个赛区单独一个内层压缩包</translation>
-    </message>
-    <message>
-        <location filename="../src/exportwidget.cpp" line="249"/>
-        <source>The outer answers.zip will also hold one &lt;region&gt;.zip per region.</source>
-        <translation>answers.zip 里还会为每个赛区放一个 &lt;region&gt;.zip。</translation>
-    </message>
-    <message>
         <location filename="../src/exportwidget.cpp" line="246"/>
         <source>Also wrap everything in a folder named after the contest day file</source>
         <translation>再套一层与比赛日同名的目录</translation>
-    </message>
-    <message>
-        <location filename="../src/exportwidget.cpp" line="247"/>
-        <source>Gives &lt;day&gt;/ and, when regions are enabled, &lt;day&gt;/&lt;region&gt;/ for every region.</source>
-        <translation>得到 &lt;day&gt;/；启用赛区时每个赛区再占一层：&lt;day&gt;/&lt;region&gt;/。</translation>
     </message>
     <message>
         <location filename="../src/exportwidget.cpp" line="516"/>
@@ -1763,6 +1748,47 @@ Export anyway?</source>
         <location filename="../src/exportwidget.cpp" line="751"/>
         <source>Cannot open %1</source>
         <translation>无法打开 %1</translation>
+    </message>
+    <message>
+        <location filename="../src/exportwidget.cpp" line="384"/>
+        <source>Put each region&apos;s answers.zip in its own folder</source>
+        <translation>每个赛区单独一个目录，里面放 answers.zip</translation>
+    </message>
+    <message>
+        <location filename="../src/exportwidget.cpp" line="385"/>
+        <source>Checked: the outer answers.zip holds &lt;region&gt;/answers.zip for every region. Unchecked: it holds answers_&lt;region&gt;.zip for every region.</source>
+        <translation>勾选：外层 answers.zip 里每个赛区是一个 &lt;region&gt;/answers.zip；不勾选：每个赛区是一个 answers_&lt;region&gt;.zip。</translation>
+    </message>
+    <message>
+        <location filename="../src/exportwidget.cpp" line="400"/>
+        <source>Put everything inside an answers/ folder</source>
+        <translation>套一层 answers/ 目录</translation>
+    </message>
+    <message>
+        <location filename="../src/exportwidget.cpp" line="402"/>
+        <source>Checked: the outer answers.zip holds one answers/ folder with every contestant inside it. Unchecked: the contestant folders sit at the top level.</source>
+        <translation>勾选：外层 answers.zip 里先放一个 answers/ 目录，所有选手都在里面；不勾选：选手目录直接放在最外层。</translation>
+    </message>
+    <message>
+        <location filename="../src/exportwidget.cpp" line="294"/>
+        <source>Region passwords</source>
+        <translation>赛区密码</translation>
+    </message>
+    <message>
+        <location filename="../src/exportwidget.cpp" line="197"/>
+        <location filename="../src/exportwidget.cpp" line="295"/>
+        <source>Show passwords</source>
+        <translation>显示密码</translation>
+    </message>
+    <message>
+        <location filename="../src/exportwidget.cpp" line="533"/>
+        <source>(no region)</source>
+        <translation>（未分配赛区）</translation>
+    </message>
+    <message>
+        <location filename="../src/exportwidget.cpp" line="885"/>
+        <source>Fill in a password for these regions, or untick them: %1</source>
+        <translation>请给这些赛区填密码，或者把勾去掉：%1</translation>
     </message>
 </context>
 <context>
@@ -3002,18 +3028,18 @@ Depends: </source>
     </message>
     <message>
         <location filename="../src/forms/lemon.ui" line="904"/>
-        <source>C&amp;hange Contest Name</source>
-        <translation>更改比赛标题(&amp;H)</translation>
+        <source>C&amp;hange Contest Day Title</source>
+        <translation>修改比赛日标题(&amp;H)</translation>
     </message>
     <message>
         <location filename="../src/forms/lemon.ui" line="907"/>
-        <source>Change the name of this contest...</source>
-        <translation>修改这场比赛的名字…</translation>
+        <source>Change the title of the current contest day...</source>
+        <translation>修改当前比赛日的标题…</translation>
     </message>
     <message>
         <location filename="../src/forms/lemon.ui" line="916"/>
-        <source>Rename &amp;Contest (Project)</source>
-        <translation>重命名比赛(&amp;C)（工程）</translation>
+        <source>Rename &amp;Contest</source>
+        <translation>重命名比赛(&amp;C)</translation>
     </message>
     <message>
         <location filename="../src/forms/lemon.ui" line="919"/>
@@ -3261,10 +3287,14 @@ Depends: </source>
         <translation>为 %2 添加了 %1 个测试点</translation>
     </message>
     <message>
-        <location filename="../src/lemon.cpp" line="1401"/>
-        <location filename="../src/lemon.cpp" line="1406"/>
-        <location filename="../src/lemon.cpp" line="1410"/>
-        <location filename="../src/lemon.cpp" line="1653"/>
+        <location filename="../src/lemon.cpp" line="1507"/>
+        <location filename="../src/lemon.cpp" line="1512"/>
+        <location filename="../src/lemon.cpp" line="1517"/>
+        <source>Change Contest Day Title</source>
+        <translation>修改比赛日标题</translation>
+    </message>
+    <message>
+        <location filename="../src/lemon.cpp" line="1806"/>
         <source>Rename Contest</source>
         <translation>重命名比赛</translation>
     </message>
@@ -3699,6 +3729,11 @@ No: remove it from the contest only.</source>
         <location filename="../src/core/packagebuilder.cpp" line="614"/>
         <source>Statement file not found: %1</source>
         <translation>找不到题面文件：%1</translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1484"/>
+        <source>%1 is encrypted with its own password</source>
+        <translation>%1 使用自己的密码加密</translation>
     </message>
 </context>
 <context>
