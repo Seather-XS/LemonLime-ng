@@ -149,6 +149,7 @@ class Settings {
 	static QString statementPath();
 	static QString reportsPath();
 	static QString exportPath();
+	static QString luoguPath();
 	static void ensureDistDirs();
 	static void ensureDayFolderOrdering(const QString &dayRoot);
 	static QString gradersPath(const QString &taskName);

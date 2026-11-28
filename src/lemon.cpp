@@ -20,6 +20,7 @@
 #include "contestsettingsdialog.h"
 #include "core/contest.h"
 #include "core/contestant.h"
+#include "core/datagenerator.h"
 #include "core/task.h"
 #include "core/testcase.h"
 #include "datawidget.h"
@@ -1116,6 +1117,7 @@ void LemonLime::addTask(const QString &title, const QList<std::pair<QString, QSt
 	newTask->setAnswerFileExtension(settings->getDefaultOutputFileExtension());
 	curContest->addTask(newTask);
 	Settings::ensureTaskDirs(title);
+	DataGenerator::ensureSolutionTemplate(Settings::dataPath() + newTask->getDirectoryName());
 
 	for (const auto &testCase : testCases) {
 		auto *newTestCase = new TestCase;
@@ -1145,6 +1147,7 @@ void LemonLime::addTaskWithScoreScale(const QString &title,
 	newTask->setAnswerFileExtension(settings->getDefaultOutputFileExtension());
 	curContest->addTask(newTask);
 	Settings::ensureTaskDirs(title);
+	DataGenerator::ensureSolutionTemplate(Settings::dataPath() + newTask->getDirectoryName());
 
 	newTask->setComparisonMode(comparisonMode);
 
@@ -1361,8 +1364,17 @@ void LemonLime::addProblemTasksAction() {
 	for (auto *task : curContest->getTaskList())
 		tasksByDir.insert(task->getDirectoryName().toLower(), task);
 
-	QStringList addedTasks;
-	QMap<QString, int> addedCases;
+	struct PendingTask {
+		QString name;
+		Task *task{nullptr};
+		QList<std::pair<QString, QString>> cases;
+		bool interaction{false};
+		QString interactorSource;
+		QString graderSource;
+	};
+
+	QList<PendingTask> newTasks;
+	QList<PendingTask> extendedTasks;
 	const QStringList taskDirs =
 	    QDir(Settings::dataPath()).entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
 
@@ -1389,106 +1401,124 @@ void LemonLime::addProblemTasksAction() {
 		if (cases.isEmpty())
 			continue;
 
-		Task *task = tasksByDir.value(taskName.toLower(), nullptr);
+		PendingTask pending;
+		pending.name = taskName;
+		pending.task = tasksByDir.value(taskName.toLower(), nullptr);
 
-		if (! task) {
-			task = new Task;
-			task->setProblemTitle(taskName);
-			task->setSourceFileName(taskName);
-			task->setInputFileName(taskName + QStringLiteral(".in"));
-			task->setOutputFileName(taskName + QStringLiteral(".out"));
-			task->setAnswerFileExtension(settings->getDefaultOutputFileExtension());
-			task->setDefaultTimeLimit(settings->getDefaultTimeLimit());
-			task->setDefaultMemoryLimit(settings->getDefaultMemoryLimit());
-			task->refreshCompilerConfiguration(settings);
-			curContest->addTask(task);
-			Settings::ensureTaskDirs(taskName);
-			tasksByDir.insert(taskName.toLower(), task);
-			addedTasks.append(taskName);
-
-			const QString interactor = Settings::graderFilePath(taskName, taskName + QStringLiteral(".h"));
-			const QString grader =
-			    Settings::graderFilePath(taskName, taskName + QStringLiteral("_grader.cpp"));
-
-			if (QFileInfo::exists(Settings::dataPath() + interactor) &&
-			    QFileInfo::exists(Settings::dataPath() + grader)) {
-				task->setTaskType(Task::Interaction);
-				task->setInteractor(interactor);
-				task->setInteractorName(taskName + QStringLiteral(".h"));
-				task->setGrader(grader);
-			}
-
-			const int sumScore = qMax(100, cases.size());
-			const int scorePer = sumScore / cases.size();
-			const int scoreLos = sumScore - scorePer * cases.size();
-
-			for (int i = 0; i < cases.size(); i++) {
-				auto *testCase = new TestCase;
-				testCase->setFullScore(scorePer + (i < scoreLos ? 1 : 0));
-				testCase->setTimeLimit(settings->getDefaultTimeLimit());
-				testCase->setMemoryLimit(settings->getDefaultMemoryLimit());
-				testCase->addSingleCase(taskName + QDir::separator() + QStringLiteral("data") +
-				                            QDir::separator() + cases[i].first,
-				                        taskName + QDir::separator() + QStringLiteral("data") +
-				                            QDir::separator() + cases[i].second);
-				task->addTestCase(testCase);
-			}
-
+		if (! pending.task) {
+			pending.interactorSource =
+			    QFileInfo(Settings::dataPath() +
+			              Settings::graderFilePath(taskName, taskName + QStringLiteral(".h")))
+			        .absoluteFilePath();
+			pending.graderSource =
+			    QFileInfo(Settings::dataPath() +
+			              Settings::graderFilePath(taskName, taskName + QStringLiteral("_grader.cpp")))
+			        .absoluteFilePath();
+			pending.interaction = QFileInfo::exists(pending.interactorSource) &&
+			                      QFileInfo::exists(pending.graderSource);
+			pending.cases = cases;
+			newTasks.append(pending);
 			continue;
 		}
 
 		QSet<QString> configured;
 
-		for (auto *testCase : task->getTestCaseList())
+		for (auto *testCase : pending.task->getTestCaseList())
 			for (const QString &input : testCase->getInputFiles())
 				configured.insert(QDir::cleanPath(QDir::fromNativeSeparators(input)));
-
-		int score = settings->getDefaultFullScore();
-		int timeLimit = task->getDefaultTimeLimit() > 0 ? task->getDefaultTimeLimit()
-		                                                : settings->getDefaultTimeLimit();
-		int memoryLimit = task->getDefaultMemoryLimit() > 0 ? task->getDefaultMemoryLimit()
-		                                                   : settings->getDefaultMemoryLimit();
-
-		if (! task->getTestCaseList().isEmpty()) {
-			const TestCase *last = task->getTestCaseList().last();
-			score = last->getFullScore();
-			timeLimit = last->getTimeLimit();
-			memoryLimit = last->getMemoryLimit();
-		}
-
-		int added = 0;
 
 		for (const auto &item : cases) {
 			const QString input = taskName + QDir::separator() + QStringLiteral("data") +
 			                      QDir::separator() + item.first;
-			const QString output = taskName + QDir::separator() + QStringLiteral("data") +
-			                       QDir::separator() + item.second;
 
 			if (configured.contains(QDir::cleanPath(QDir::fromNativeSeparators(input))))
 				continue;
 
-			auto *testCase = new TestCase;
-			testCase->setFullScore(score);
-			testCase->setTimeLimit(timeLimit);
-			testCase->setMemoryLimit(memoryLimit);
-			testCase->addSingleCase(input, output);
-			task->addTestCase(testCase);
 			configured.insert(QDir::cleanPath(QDir::fromNativeSeparators(input)));
-			added++;
+			pending.cases.append(item);
 		}
 
-		if (added > 0)
-			addedCases.insert(taskName, added);
+		if (! pending.cases.isEmpty())
+			extendedTasks.append(pending);
 	}
 
-	ui->summary->setContest(curContest);
-
-	if (addedTasks.isEmpty() && addedCases.isEmpty()) {
+	if (newTasks.isEmpty() && extendedTasks.isEmpty()) {
 		QMessageBox::information(this, tr("Configure Tasks from problem/"),
 		                         tr("No task or data file needs to be added."));
 		return;
 	}
 
+	AddTaskDialog *dialog = nullptr;
+
+	if (! newTasks.isEmpty()) {
+		dialog = new AddTaskDialog(this);
+		dialog->setSourceRoot(QDir(Settings::dataPath()).absolutePath());
+		dialog->resize(dialog->sizeHint());
+
+		for (int i = 0; i < newTasks.size(); i++) {
+			dialog->addTask(newTasks[i].name, qMax(100, newTasks[i].cases.size()),
+			                settings->getDefaultTimeLimit(), settings->getDefaultMemoryLimit());
+
+			if (newTasks[i].interaction)
+				dialog->setTaskConfiguration(i, Task::Interaction, Task::IgnoreSpacesMode,
+				                             newTasks[i].interactorSource, newTasks[i].graderSource,
+				                             QString());
+		}
+
+		if (dialog->exec() != QDialog::Accepted) {
+			delete dialog;
+			return;
+		}
+	}
+
+	QStringList addedTasks;
+	QMap<QString, int> addedCases;
+
+	for (int i = 0; i < newTasks.size(); i++) {
+		addTaskWithScoreScale(newTasks[i].name, newTasks[i].cases, dialog->getFullScore(i),
+		                      dialog->getTimeLimit(i), dialog->getMemoryLimit(i), dialog->getTaskType(i),
+		                      dialog->getComparisonMode(i), dialog->getInteractorSource(i),
+		                      dialog->getGraderSource(i), dialog->getCheckerSource(i));
+
+		Task *created = curContest->getTaskList().last();
+		created->setDefaultTimeLimit(dialog->getTimeLimit(i));
+		created->setDefaultMemoryLimit(dialog->getMemoryLimit(i));
+		addedTasks.append(newTasks[i].name);
+	}
+
+	delete dialog;
+
+	for (const auto &pending : extendedTasks) {
+		int score = settings->getDefaultFullScore();
+		int timeLimit = pending.task->getDefaultTimeLimit() > 0 ? pending.task->getDefaultTimeLimit()
+		                                                        : settings->getDefaultTimeLimit();
+		int memoryLimit = pending.task->getDefaultMemoryLimit() > 0
+		                      ? pending.task->getDefaultMemoryLimit()
+		                      : settings->getDefaultMemoryLimit();
+
+		if (! pending.task->getTestCaseList().isEmpty()) {
+			const TestCase *last = pending.task->getTestCaseList().last();
+			score = last->getFullScore();
+			timeLimit = last->getTimeLimit();
+			memoryLimit = last->getMemoryLimit();
+		}
+
+		for (const auto &item : pending.cases) {
+			auto *testCase = new TestCase;
+			testCase->setFullScore(score);
+			testCase->setTimeLimit(timeLimit);
+			testCase->setMemoryLimit(memoryLimit);
+			testCase->addSingleCase(pending.name + QDir::separator() + QStringLiteral("data") +
+			                            QDir::separator() + item.first,
+			                        pending.name + QDir::separator() + QStringLiteral("data") +
+			                            QDir::separator() + item.second);
+			pending.task->addTestCase(testCase);
+		}
+
+		addedCases.insert(pending.name, static_cast<int>(pending.cases.size()));
+	}
+
+	ui->summary->setContest(curContest);
 	QStringList lines;
 
 	if (! addedTasks.isEmpty())

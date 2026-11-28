@@ -546,9 +546,12 @@ int main(int argc, char *argv[]) {
 
 		bool wrap = false;
 		bool nested = false;
+		bool answersFolder = false;
 		bool perTask = true;
 		bool structure = true;
 		bool samples = false;
+		bool luoguSampleFolder = false;
+		bool luoguStatement = false;
 		bool statementGiven = false;
 		QStringList statements;
 		QString password;
@@ -562,12 +565,18 @@ int main(int argc, char *argv[]) {
 				wrap = true;
 			else if (option == QLatin1String("--nested"))
 				nested = true;
+			else if (option == QLatin1String("--answers-folder"))
+				answersFolder = true;
 			else if (option == QLatin1String("--no-per-task"))
 				perTask = false;
 			else if (option == QLatin1String("--no-structure"))
 				structure = false;
 			else if (option == QLatin1String("--samples"))
 				samples = true;
+			else if (option == QLatin1String("--luogu-sample-folder"))
+				luoguSampleFolder = true;
+			else if (option == QLatin1String("--luogu-statement"))
+				luoguStatement = true;
 			else if (option == QLatin1String("--kind") && i + 1 < argc) {
 				const QString value = QString::fromLocal8Bit(argv[++i]);
 
@@ -575,6 +584,8 @@ int main(int argc, char *argv[]) {
 					kind = PackageBuilder::TestDataPackage;
 				else if (value == QLatin1String("answers"))
 					kind = PackageBuilder::AnswersPackage;
+				else if (value == QLatin1String("luogu"))
+					kind = PackageBuilder::LuoguPackage;
 				else
 					kind = PackageBuilder::ContestantPackage;
 			} else if (option == QLatin1String("--password") && i + 1 < argc)
@@ -609,10 +620,13 @@ int main(int argc, char *argv[]) {
 		builder.setContest(&contest);
 		builder.setWrapInFolder(wrap);
 		builder.setNestedZip(nested);
+		builder.setAnswersFolder(answersFolder);
 		builder.setRegionSubfolders(structure);
 		builder.setOneFolderPerTask(perTask);
 		builder.setKeepStructure(structure);
 		builder.setIncludeSamples(samples);
+		builder.setLuoguSampleFolder(luoguSampleFolder);
+		builder.setLuoguStatement(luoguStatement);
 		builder.setPassword(password);
 		builder.setRegionPasswords(regionPasswords);
 		builder.setEncryptionMethod(PackageBuilder::Aes256Encryption);

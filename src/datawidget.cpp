@@ -29,9 +29,11 @@
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QPushButton>
+#include <QRadioButton>
 #include <QRegularExpression>
 #include <QSet>
 #include <QSignalBlocker>
+#include <QSizePolicy>
 #include <QSpinBox>
 #include <QTableWidget>
 #include <QThread>
@@ -541,17 +543,18 @@ void DataWidget::buildUi() {
 	fileOptionsLayout->addStretch();
 	form->addRow(QString(), fileOptionsRow);
 
-	overwriteBox = new QCheckBox(tr("Overwrite the existing test cases"), settingsBox);
-	overwriteBox->setChecked(true);
-	overwriteBox->setToolTip(tr("Replace the test cases of this task with the generated ones, and clear the old "
-	                            "files in data/ and down/ first."));
-	appendBox = new QCheckBox(tr("Append the test cases"), settingsBox);
-	appendBox->setToolTip(tr("Keep the existing test cases and the old files; the generation stops when a file "
-	                         "name is already taken. Leave both unchecked to keep the test cases untouched."));
-
 	auto *writeRow = new QWidget(settingsBox);
 	auto *writeLayout = new QHBoxLayout(writeRow);
 	writeLayout->setContentsMargins(0, 0, 0, 0);
+
+	overwriteBox = new QRadioButton(tr("Overwrite the existing test cases"), writeRow);
+	overwriteBox->setChecked(true);
+	overwriteBox->setToolTip(tr("Replace the test cases of this task with the generated ones, and clear the old "
+	                            "input/output files in data/ and down/ first."));
+	appendBox = new QRadioButton(tr("Append the test cases"), writeRow);
+	appendBox->setToolTip(tr("Keep the existing test cases and the old files; the generation stops when a file "
+	                         "name is already taken."));
+
 	writeLayout->addWidget(overwriteBox);
 	writeLayout->addSpacing(16);
 	writeLayout->addWidget(appendBox);
@@ -559,12 +562,31 @@ void DataWidget::buildUi() {
 	form->addRow(QString(), writeRow);
 
 	generateButton = new QPushButton(tr("Generate Data"), settingsBox);
-	auto *generateRow = new QWidget(settingsBox);
-	auto *generateLayout = new QHBoxLayout(generateRow);
-	generateLayout->setContentsMargins(0, 0, 0, 0);
-	generateLayout->addWidget(generateButton);
-	generateLayout->addStretch();
-	form->addRow(QString(), generateRow);
+	openFolderButton = new QPushButton(tr("Open generator Folder"), settingsBox);
+	editGeneratorButton = new QPushButton(tr("Edit gen.cpp"), settingsBox);
+	editGeneratorButton->setToolTip(tr("Open gen.cpp with the default editor (it is created from a template "
+	                                   "when missing)."));
+	editSolutionButton = new QPushButton(tr("Edit sol.cpp"), settingsBox);
+	editSolutionButton->setToolTip(tr("Open sol.cpp with the default editor (a skeleton is created when missing)."));
+	addToTestButton = new QPushButton(tr("Add to Test"), settingsBox);
+	addToTestButton->setToolTip(tr("Copy sol.cpp into the std contestant of the system region so it can be judged, "
+	                               "adding the required file input/output first."));
+
+	statusLabel = new QLabel(settingsBox);
+	statusLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+	statusLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+
+	auto *actionRow = new QWidget(settingsBox);
+	auto *actionLayout = new QHBoxLayout(actionRow);
+	actionLayout->setContentsMargins(0, 0, 0, 0);
+	actionLayout->addWidget(generateButton);
+	actionLayout->addWidget(openFolderButton);
+	actionLayout->addWidget(editGeneratorButton);
+	actionLayout->addWidget(editSolutionButton);
+	actionLayout->addWidget(addToTestButton);
+	actionLayout->addStretch();
+	actionLayout->addWidget(statusLabel);
+	form->addRow(QString(), actionRow);
 
 	rightLayout->addWidget(settingsBox);
 
@@ -603,34 +625,11 @@ void DataWidget::buildUi() {
 	wrongTable->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
 
 	for (int column = 1; column < wrongTable->columnCount(); column++)
-		wrongTable->horizontalHeader()->setSectionResizeMode(column, QHeaderView::ResizeToContents);
+		wrongTable->horizontalHeader()->setSectionResizeMode(column, QHeaderView::Interactive);
 
 	wrongTable->setMinimumHeight(96);
 	wrongLayout->addWidget(wrongTable);
 	rightLayout->addWidget(wrongBox);
-
-	auto *buttonBar = new QHBoxLayout();
-	cancelButton = new QPushButton(tr("Terminate Generation"), right);
-	cancelButton->setToolTip(tr("Terminate the current generation process."));
-	cancelButton->setEnabled(false);
-	openFolderButton = new QPushButton(tr("Open generator Folder"), right);
-	editGeneratorButton = new QPushButton(tr("Edit gen.cpp"), right);
-	editGeneratorButton->setToolTip(tr("Open gen.cpp with the default editor (it is created from a template "
-	                                   "when missing)."));
-	editSolutionButton = new QPushButton(tr("Edit sol.cpp"), right);
-	editSolutionButton->setToolTip(tr("Open sol.cpp with the default editor (a skeleton is created when missing)."));
-	addToTestButton = new QPushButton(tr("Add to Test"), right);
-	addToTestButton->setToolTip(tr("Copy sol.cpp into the std contestant of the system region so it can be judged, "
-	                               "adding the required file input/output first."));
-	buttonBar->addWidget(cancelButton);
-	buttonBar->addWidget(openFolderButton);
-	buttonBar->addWidget(editGeneratorButton);
-	buttonBar->addWidget(editSolutionButton);
-	buttonBar->addWidget(addToTestButton);
-	statusLabel = new QLabel(right);
-	statusLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-	buttonBar->addWidget(statusLabel, 1);
-	rightLayout->addLayout(buttonBar);
 
 	resultBox = new QGroupBox(tr("Log"), right);
 	auto *resultLayout = new QVBoxLayout(resultBox);
@@ -670,25 +669,16 @@ void DataWidget::buildUi() {
 	connect(noInputBox, &QCheckBox::toggled, this, &DataWidget::updateParameterState);
 	connect(noOutputBox, &QCheckBox::toggled, this, &DataWidget::updateParameterState);
 	connect(disableSolutionTleMleBox, &QCheckBox::toggled, this, &DataWidget::updateParameterState);
-	connect(overwriteBox, &QCheckBox::toggled, this, [this](bool checked) {
-		if (checked && appendBox->isChecked()) {
-			const QSignalBlocker blocker(appendBox);
-			appendBox->setChecked(false);
-		}
-
-		updateParameterState();
+	connect(overwriteBox, &QRadioButton::toggled, this, [this](bool checked) {
+		if (checked)
+			updateParameterState();
 	});
-	connect(appendBox, &QCheckBox::toggled, this, [this](bool checked) {
-		if (checked && overwriteBox->isChecked()) {
-			const QSignalBlocker blocker(overwriteBox);
-			overwriteBox->setChecked(false);
-		}
-
-		updateParameterState();
+	connect(appendBox, &QRadioButton::toggled, this, [this](bool checked) {
+		if (checked)
+			updateParameterState();
 	});
 	connect(generateButton, &QPushButton::clicked, this, &DataWidget::generateClicked);
 	connect(wrongGenerateButton, &QPushButton::clicked, this, &DataWidget::wrongGenerateClicked);
-	connect(cancelButton, &QPushButton::clicked, this, &DataWidget::cancelGeneration);
 	connect(openFolderButton, &QPushButton::clicked, this, &DataWidget::openGeneratorFolder);
 	connect(editGeneratorButton, &QPushButton::clicked, this, &DataWidget::openGeneratorFile);
 	connect(editSolutionButton, &QPushButton::clicked, this, &DataWidget::openSolutionFile);
@@ -721,8 +711,6 @@ void DataWidget::retranslate() {
 	caseCountLabel->setText(tr("Test Point Count"));
 	sampleCountLabel->setText(tr("Sample Count"));
 	updateGenerateButton();
-	cancelButton->setText(tr("Terminate Generation"));
-	cancelButton->setToolTip(tr("Terminate the current generation process."));
 	openFolderButton->setText(tr("Open generator Folder"));
 	editGeneratorButton->setText(tr("Edit gen.cpp"));
 	editSolutionButton->setText(tr("Edit sol.cpp"));
@@ -737,6 +725,12 @@ void DataWidget::retranslate() {
 	disableSolutionTleMleBox->setToolTip(
 	    tr("Run sol.cpp without the task time and memory limits. Runtime errors are still treated as "
 	       "exceptions, and the 120-second generation safety timeout still applies."));
+	overwriteBox->setText(tr("Overwrite the existing test cases"));
+	overwriteBox->setToolTip(tr("Replace the test cases of this task with the generated ones, and clear the old "
+	                            "input/output files in data/ and down/ first."));
+	appendBox->setText(tr("Append the test cases"));
+	appendBox->setToolTip(tr("Keep the existing test cases and the old files; the generation stops when a file "
+	                         "name is already taken."));
 
 	if (wrongBox) {
 		wrongBox->setTitle(tr("Wrong Solutions"));
@@ -780,6 +774,7 @@ void DataWidget::refresh() {
 	if (curContest) {
 		for (Task *task : curContest->getTaskList()) {
 			DataGenerator::ensureGeneratorTemplate(Settings::dataPath() + task->getDirectoryName());
+			DataGenerator::ensureSolutionTemplate(Settings::dataPath() + task->getDirectoryName());
 
 			auto *item = new QListWidgetItem(task->getProblemTitle(), taskList);
 			item->setData(Qt::UserRole, task->getDirectoryName());
@@ -796,7 +791,7 @@ void DataWidget::refresh() {
 	if (taskList->currentRow() < 0 && taskList->count() > 0)
 		taskList->setCurrentRow(0);
 
-	const bool hasTask = currentTask() != nullptr;
+	const bool hasTask = currentTask() != nullptr && generateThread == nullptr;
 	updateGenerateButton();
 	openFolderButton->setEnabled(hasTask);
 	editGeneratorButton->setEnabled(hasTask);
@@ -853,14 +848,13 @@ void DataWidget::updateParameterState() {
 	}
 
 	Task *task = currentTask();
+	const bool idle = generateThread == nullptr;
 	updateGenerateButton();
-	openFolderButton->setEnabled(task != nullptr);
-	editGeneratorButton->setEnabled(task != nullptr);
-	editSolutionButton->setEnabled(task != nullptr);
-	addToTestButton->setEnabled(task != nullptr);
-
-	if (wrongBox)
-		wrongBox->setEnabled(task != nullptr);
+	openFolderButton->setEnabled(task != nullptr && idle);
+	editGeneratorButton->setEnabled(task != nullptr && idle);
+	editSolutionButton->setEnabled(task != nullptr && idle);
+	addToTestButton->setEnabled(task != nullptr && idle);
+	setWrongControlsEnabled(task != nullptr && idle);
 
 	updateWrongTotals();
 	rebuildResultTable();
@@ -1120,6 +1114,18 @@ void DataWidget::updateGenerateButton() {
 	if (! generateButton)
 		return;
 
+	if (runningGenerateButton) {
+		QPushButton *other = runningGenerateButton == generateButton ? wrongGenerateButton : generateButton;
+
+		if (other)
+			other->setEnabled(false);
+
+		runningGenerateButton->setText(tr("Terminate Generation"));
+		runningGenerateButton->setToolTip(tr("Terminate the current generation process."));
+		runningGenerateButton->setEnabled(! generationCancelling);
+		return;
+	}
+
 	const int count = generateThread ? 0 : selectedPlanIndices().size();
 	const bool hasTask = currentTask() != nullptr && generateThread == nullptr;
 	const bool hasWrongs = hasTask && ! wrongs.isEmpty();
@@ -1155,6 +1161,20 @@ int DataWidget::wrongWeightSum() const {
 		total += wrong.weight;
 
 	return total;
+}
+
+void DataWidget::setWrongControlsEnabled(bool enabled) {
+	if (newWrongButton)
+		newWrongButton->setEnabled(enabled);
+
+	if (removeWrongButton)
+		removeWrongButton->setEnabled(enabled);
+
+	if (wrongThresholdSpin)
+		wrongThresholdSpin->setEnabled(enabled);
+
+	if (wrongTable)
+		wrongTable->setEnabled(enabled);
 }
 
 QString DataWidget::wrongSourceBase(const DataGenerator::WrongSolution &wrong) const {
@@ -1232,6 +1252,19 @@ void DataWidget::rebuildWrongTable() {
 		connect(edit, &QPushButton::clicked, this, [this, row] { editWrongSource(row); });
 
 		wrongTable->setRowHeight(row, 30);
+	}
+
+	// ResizeToContents only accounts for the header text, not the cell widgets, so size
+	// these columns from the widgets themselves; otherwise the spin box is clipped when
+	// rows are added while the table is already visible.
+	for (int column = 1; column < wrongTable->columnCount(); column++) {
+		int width = wrongTable->horizontalHeader()->sectionSizeHint(column);
+
+		for (int row = 0; row < wrongTable->rowCount(); row++)
+			if (const QWidget *widget = wrongTable->cellWidget(row, column))
+				width = qMax(width, widget->sizeHint().width());
+
+		wrongTable->setColumnWidth(column, width + 8);
 	}
 
 	updateWrongTotals();
@@ -1527,18 +1560,15 @@ void DataWidget::regenerateTests(const QList<int> &indices, bool useWrongs) {
 	pendingResult = DataGenerator::Result();
 	generateOk = false;
 	currentDetailRow = -1;
+	runningGenerateButton = useWrongs && wrongGenerateButton ? wrongGenerateButton : generateButton;
+	generationCancelling = false;
 	updateGenerateButton();
-	generateButton->setEnabled(false);
 
-	if (wrongGenerateButton)
-		wrongGenerateButton->setEnabled(false);
-
-	cancelButton->setEnabled(true);
 	openFolderButton->setEnabled(false);
 	editGeneratorButton->setEnabled(false);
 	editSolutionButton->setEnabled(false);
 	addToTestButton->setEnabled(false);
-	wrongBox->setEnabled(false);
+	setWrongControlsEnabled(false);
 
 	QString message;
 
@@ -1821,9 +1851,23 @@ bool DataWidget::collectOptions(Task *task, DataGenerator::Options *options, QSt
 	return true;
 }
 
-void DataWidget::generateClicked() { startGeneration(false); }
+void DataWidget::generateClicked() {
+	if (generateThread) {
+		cancelGeneration();
+		return;
+	}
 
-void DataWidget::wrongGenerateClicked() { startGeneration(true); }
+	startGeneration(false);
+}
+
+void DataWidget::wrongGenerateClicked() {
+	if (generateThread) {
+		cancelGeneration();
+		return;
+	}
+
+	startGeneration(true);
+}
 
 void DataWidget::startGeneration(bool useWrongs) {
 	if (generateThread)
@@ -1859,17 +1903,15 @@ void DataWidget::startGeneration(bool useWrongs) {
 	pendingIndices.clear();
 	pendingTaskDirectory = task->getDirectoryName();
 	currentDetailRow = -1;
-	generateButton->setEnabled(false);
+	runningGenerateButton = useWrongs && wrongGenerateButton ? wrongGenerateButton : generateButton;
+	generationCancelling = false;
+	updateGenerateButton();
 
-	if (wrongGenerateButton)
-		wrongGenerateButton->setEnabled(false);
-
-	cancelButton->setEnabled(true);
 	openFolderButton->setEnabled(false);
 	editGeneratorButton->setEnabled(false);
 	editSolutionButton->setEnabled(false);
 	addToTestButton->setEnabled(false);
-	wrongBox->setEnabled(false);
+	setWrongControlsEnabled(false);
 	setStatus(tr("Generating ..."));
 	emit statusChanged(tr("Generating ..."));
 
@@ -1886,13 +1928,14 @@ void DataWidget::generateFinished() {
 	if (thread)
 		thread->deleteLater();
 
+	runningGenerateButton = nullptr;
+	generationCancelling = false;
 	updateGenerateButton();
-	cancelButton->setEnabled(false);
 	openFolderButton->setEnabled(currentTask() != nullptr);
 	editGeneratorButton->setEnabled(currentTask() != nullptr);
 	editSolutionButton->setEnabled(currentTask() != nullptr);
 	addToTestButton->setEnabled(currentTask() != nullptr);
-	wrongBox->setEnabled(currentTask() != nullptr);
+	setWrongControlsEnabled(currentTask() != nullptr);
 	currentDetailRow = -1;
 
 	if (! generateOk) {
@@ -1978,11 +2021,17 @@ void DataWidget::cancelGeneration() {
 		return;
 
 	if (! generateThread->isRunning()) {
-		cancelButton->setEnabled(false);
+		if (runningGenerateButton)
+			runningGenerateButton->setEnabled(false);
+
 		return;
 	}
 
-	cancelButton->setEnabled(false);
+	generationCancelling = true;
+
+	if (runningGenerateButton)
+		runningGenerateButton->setEnabled(false);
+
 	generator->cancel();
 	setStatus(tr("Cancelling generation..."));
 	emit statusChanged(tr("Cancelling generation..."));
@@ -2158,6 +2207,9 @@ void DataWidget::appendLog(const QString &line) {
 }
 
 void DataWidget::setStatus(const QString &text) {
-	if (statusLabel)
-		statusLabel->setText(text);
+	if (! statusLabel)
+		return;
+
+	statusLabel->setText(text);
+	statusLabel->setToolTip(text);
 }

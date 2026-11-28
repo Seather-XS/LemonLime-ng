@@ -775,9 +775,14 @@ auto Settings::exportPath() -> QString {
 	return QString("dist") + QDir::separator() + QStringLiteral("export") + QDir::separator();
 }
 
+auto Settings::luoguPath() -> QString {
+	return QString("dist") + QDir::separator() + QStringLiteral("luogu") + QDir::separator();
+}
+
 void Settings::ensureDistDirs() {
 	QDir().mkpath(reportsPath());
 	QDir().mkpath(exportPath());
+	QDir().mkpath(luoguPath());
 
 	for (const QString &legacy : {QStringLiteral("reports"), QStringLiteral("export")}) {
 		QDir dir(legacy);

@@ -99,9 +99,12 @@ class ExportWidget : public QWidget {
 	QGroupBox *optionsBox{nullptr};
 	QCheckBox *wrapBox{nullptr};
 	QCheckBox *nestedBox{nullptr};
+	QCheckBox *answersFolderBox{nullptr};
 	QCheckBox *perTaskBox{nullptr};
 	QCheckBox *structureBox{nullptr};
 	QCheckBox *samplesBox{nullptr};
+	QCheckBox *luoguSampleFolderBox{nullptr};
+	QCheckBox *luoguStatementBox{nullptr};
 	QListWidget *statementList{nullptr};
 	QPushButton *statementAllButton{nullptr};
 	QPushButton *statementNoneButton{nullptr};

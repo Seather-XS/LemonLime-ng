@@ -48,6 +48,16 @@ namespace {
 
 		int target = combo->findData(stored);
 
+		if (target < 0 && ! stored.isEmpty()) {
+			const QString name = QFileInfo(stored).fileName();
+
+			for (int i = 0; i < combo->count(); i++)
+				if (QFileInfo(combo->itemData(i).toString()).fileName() == name) {
+					target = i;
+					break;
+				}
+		}
+
 		if (target < 0)
 			target = 0;
 
@@ -103,6 +113,22 @@ void AddTaskDialog::addTask(const QString &title, int _fullScore, int _timeLimit
 	checkerSources.append(QString());
 	ui->taskBox->addItem(title);
 	ui->taskBox->setCurrentIndex(0);
+}
+
+void AddTaskDialog::setTaskConfiguration(int index, Task::TaskType type, Task::ComparisonMode mode,
+                                         const QString &_interactorSource, const QString &_graderSource,
+                                         const QString &_checkerSource) {
+	if (index < 0 || index >= taskTypes.size())
+		return;
+
+	taskTypes[index] = type;
+	comparisonChoices[index] = mode;
+	interactorSources[index] = _interactorSource;
+	graderSources[index] = _graderSource;
+	checkerSources[index] = _checkerSource;
+
+	if (index == ui->taskBox->currentIndex())
+		taskBoxIndexChanged();
 }
 
 void AddTaskDialog::setSourceRoot(const QString &root) { sourceRoot = root; }

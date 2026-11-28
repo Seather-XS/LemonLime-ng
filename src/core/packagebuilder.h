@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <QByteArray>
 #include <QHash>
 #include <QList>
 #include <QObject>
@@ -19,11 +20,13 @@ class PackageBuilder : public QObject {
 	Q_OBJECT
 
   public:
-	enum Kind { ContestantPackage = 0, TestDataPackage = 1, AnswersPackage = 2 };
+	enum Kind { ContestantPackage = 0, TestDataPackage = 1, AnswersPackage = 2, LuoguPackage = 3 };
 
 	struct Item {
 		QString archivePath;
 		QString sourcePath;
+		// When non-null, this content is packed instead of reading sourcePath from disk.
+		QByteArray data;
 		bool isDirectory{false};
 	};
 
@@ -57,6 +60,8 @@ class PackageBuilder : public QObject {
 	bool nestedZip() const { return nested; }
 	void setRegionSubfolders(bool);
 	bool regionSubfolders() const { return regionFolders; }
+	void setAnswersFolder(bool);
+	bool answersFolder() const { return answersDir; }
 	void setRegionPasswords(const QHash<QString, QString> &);
 	QHash<QString, QString> regionPasswords() const { return regionPasswd; }
 	QStringList regionNames() const;
@@ -69,6 +74,11 @@ class PackageBuilder : public QObject {
 	bool includeSamples() const { return samples; }
 	void setStatementFiles(const QStringList &);
 	QStringList statementFiles() const;
+
+	void setLuoguSampleFolder(bool);
+	bool luoguSampleFolder() const { return luoguSampleDir; }
+	void setLuoguStatement(bool);
+	bool luoguStatement() const { return luoguStmt; }
 
 	enum EncryptionMethod {
 		Aes256Encryption,
@@ -86,6 +96,7 @@ class PackageBuilder : public QObject {
 	QString fileState() const;
 
 	QString defaultOutputFile() const;
+	QString luoguOutputDir() const;
 
 	Plan collectItems();
 
@@ -102,6 +113,9 @@ class PackageBuilder : public QObject {
 	bool collectContestantPackage(QList<Item> &items);
 	bool collectTestDataPackage(QList<Item> &items);
 	bool collectAnswersPackage(Plan &plan);
+	bool collectLuoguPackage(Plan &plan);
+	bool buildLuogu();
+	bool writeLuoguArchive(const QString &target, const QList<Item> &items);
 	QList<QPair<QString, QString>> collectDownFiles(const QString &taskName);
 	QList<QPair<QString, QString>> collectTestDataFiles(const class Task *task, bool quiet);
 	QList<QPair<QString, QString>> graderFilesForTask(const class Task *task, bool quiet);
@@ -116,10 +130,13 @@ class PackageBuilder : public QObject {
 	bool wrap{false};
 	bool nested{false};
 	bool regionFolders{true};
+	bool answersDir{false};
 	bool perTask{true};
 	bool structure{true};
 	bool samples{false};
 	QStringList statements;
+	bool luoguSampleDir{false};
+	bool luoguStmt{false};
 	EncryptionMethod encryption{Aes256Encryption};
 	QString pass;
 	QHash<QString, QString> regionPasswd;

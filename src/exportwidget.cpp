@@ -37,6 +37,75 @@
 #include <algorithm>
 
 namespace {
+	inline bool isDigitChar(QChar ch) { return ch.unicode() >= '0' && ch.unicode() <= '9'; }
+
+	// Compares names so that "2.in" sorts before "10.in", and ties are kept stable for
+	// leading zeros ("1.in" before "01.in").
+	int naturalCompare(const QString &left, const QString &right) {
+		int i = 0;
+		int j = 0;
+
+		while (i < left.size() && j < right.size()) {
+			if (isDigitChar(left.at(i)) && isDigitChar(right.at(j))) {
+				int leftEnd = i;
+				int rightEnd = j;
+
+				while (leftEnd < left.size() && isDigitChar(left.at(leftEnd)))
+					++leftEnd;
+
+				while (rightEnd < right.size() && isDigitChar(right.at(rightEnd)))
+					++rightEnd;
+
+				int leftStart = i;
+				int rightStart = j;
+
+				while (leftStart + 1 < leftEnd && left.at(leftStart) == QLatin1Char('0'))
+					++leftStart;
+
+				while (rightStart + 1 < rightEnd && right.at(rightStart) == QLatin1Char('0'))
+					++rightStart;
+
+				const int leftLength = leftEnd - leftStart;
+				const int rightLength = rightEnd - rightStart;
+
+				if (leftLength != rightLength)
+					return leftLength < rightLength ? -1 : 1;
+
+				for (int k = 0; k < leftLength; ++k) {
+					const QChar a = left.at(leftStart + k);
+					const QChar b = right.at(rightStart + k);
+
+					if (a != b)
+						return a < b ? -1 : 1;
+				}
+
+				const int leftRawLength = leftEnd - i;
+				const int rightRawLength = rightEnd - j;
+
+				if (leftRawLength != rightRawLength)
+					return leftRawLength < rightRawLength ? -1 : 1;
+
+				i = leftEnd;
+				j = rightEnd;
+				continue;
+			}
+
+			const QChar a = left.at(i).toLower();
+			const QChar b = right.at(j).toLower();
+
+			if (a != b)
+				return a < b ? -1 : 1;
+
+			++i;
+			++j;
+		}
+
+		if (i < left.size())
+			return 1;
+
+		return j < right.size() ? -1 : 0;
+	}
+
 	class PackageItem : public QTreeWidgetItem {
 	  public:
 		using QTreeWidgetItem::QTreeWidgetItem;
@@ -51,7 +120,7 @@ namespace {
 			if (left != right)
 				return left;
 
-			return QString::compare(text(0), other.text(0), Qt::CaseInsensitive) < 0;
+			return naturalCompare(text(0), other.text(0)) < 0;
 		}
 	};
 
@@ -131,6 +200,12 @@ void ExportWidget::buildUi() {
 	nestedBox = new QCheckBox(tr("Nest an inner zip named %1").arg(builder->innerArchiveName()), optionsBox);
 	nestedBox->setToolTip(tr("The outer .zip will hold nothing but the inner zip; all the content lives inside it."));
 	optionsLayout->addWidget(nestedBox);
+	answersFolderBox = new QCheckBox(tr("Put everything inside an answers/ folder"), optionsBox);
+	answersFolderBox->setChecked(true);
+	answersFolderBox->setToolTip(
+	    tr("Checked: everything sits under one answers/ folder inside the zip. Unchecked: the region "
+	       "folders (or the contestant folders) stay at the top level."));
+	optionsLayout->addWidget(answersFolderBox);
 	perTaskBox = new QCheckBox(tr("Give each task its own folder"), optionsBox);
 	perTaskBox->setChecked(true);
 	optionsLayout->addWidget(perTaskBox);
@@ -139,6 +214,11 @@ void ExportWidget::buildUi() {
 	optionsLayout->addWidget(structureBox);
 	samplesBox = new QCheckBox(tr("Also export the sample data (down/)"), optionsBox);
 	optionsLayout->addWidget(samplesBox);
+	luoguSampleFolderBox =
+	    new QCheckBox(tr("Put the sample data in a folder with the same name as the zip"), optionsBox);
+	optionsLayout->addWidget(luoguSampleFolderBox);
+	luoguStatementBox = new QCheckBox(tr("Export the statement file(s)"), optionsBox);
+	optionsLayout->addWidget(luoguStatementBox);
 	auto *statementRow = new QHBoxLayout();
 	statementLabel = new QLabel(tr("Statement files:"), optionsBox);
 	statementRow->addWidget(statementLabel, 0, Qt::AlignTop);
@@ -208,6 +288,8 @@ void ExportWidget::buildUi() {
 	contentTree->setUniformRowHeights(true);
 	contentTree->setAnimated(true);
 	contentTree->setSortingEnabled(true);
+	// QHeaderView defaults to descending order; list package paths ascending by default.
+	contentTree->header()->setSortIndicator(0, Qt::AscendingOrder);
 	contentTree->header()->setSortIndicatorShown(false);
 	contentTree->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
 	contentTree->header()->setSectionResizeMode(1, QHeaderView::Stretch);
@@ -237,9 +319,12 @@ void ExportWidget::buildUi() {
 	connect(exportButton, &QPushButton::clicked, this, &ExportWidget::exportClicked);
 	connect(wrapBox, &QCheckBox::toggled, this, [this] { optionsChanged(); });
 	connect(nestedBox, &QCheckBox::toggled, this, [this] { optionsChanged(); });
+	connect(answersFolderBox, &QCheckBox::toggled, this, [this] { optionsChanged(); });
 	connect(perTaskBox, &QCheckBox::toggled, this, &ExportWidget::perTaskToggled);
 	connect(structureBox, &QCheckBox::toggled, this, [this] { optionsChanged(); });
 	connect(samplesBox, &QCheckBox::toggled, this, &ExportWidget::samplesToggled);
+	connect(luoguSampleFolderBox, &QCheckBox::toggled, this, [this] { optionsChanged(); });
+	connect(luoguStatementBox, &QCheckBox::toggled, this, [this] { optionsChanged(); });
 	connect(statementList, &QListWidget::itemChanged, this, &ExportWidget::statementChanged);
 	connect(statementAllButton, &QPushButton::clicked, this, [this] {
 		statementSelectionCustomized = true;
@@ -280,10 +365,21 @@ void ExportWidget::retranslate() {
 	wrapBox->setToolTip(tr("Adds one more level: the .zip contains a <day>/ folder holding everything."));
 	nestedBox->setToolTip(
 	    tr("The outer .zip will hold nothing but the inner zip; all the content lives inside it."));
+	answersFolderBox->setText(tr("Put everything inside an answers/ folder"));
+	answersFolderBox->setToolTip(
+	    tr("Checked: everything sits under one answers/ folder inside the zip. Unchecked: the region "
+	       "folders (or the contestant folders) stay at the top level."));
 	perTaskBox->setText(tr("Give each task its own folder"));
 	structureBox->setText(tr("Keep the original folder structure (data/, graders/, ...)"));
 	samplesBox->setText(tr("Also export the sample data (down/)"));
 	samplesBox->setToolTip(tr("The sample data is taken from each task's down/ folder, keeping the structure."));
+	luoguSampleFolderBox->setText(tr("Put the sample data in a folder with the same name as the zip"));
+	luoguSampleFolderBox->setToolTip(
+	    tr("Checked: <task>.zip holds a <task>/ folder with the sample files inside. Unchecked: the "
+	       "sample files sit at the top level of the zip."));
+	luoguStatementBox->setText(tr("Export the statement file(s)"));
+	luoguStatementBox->setToolTip(
+	    tr("Copies the statement files checked below next to the zips in dist/luogu/."));
 	statementLabel->setText(tr("Statement files:"));
 	statementList->setToolTip(tr("Which files under statement/ go into the package. Check none to leave the "
 	                             "statement out (the PDF name is set in the Statement tab)."));
@@ -307,21 +403,28 @@ void ExportWidget::retranslate() {
 void ExportWidget::syncOptionWidgets() {
 	const bool testData = builder->kind() == PackageBuilder::TestDataPackage;
 	const bool answers = builder->kind() == PackageBuilder::AnswersPackage;
+	const bool luogu = builder->kind() == PackageBuilder::LuoguPackage;
 	const bool regionAnswers = regionAnswersActive();
 
 	perTaskBox->setVisible(testData);
-	structureBox->setVisible(testData || answers);
+	structureBox->setVisible((testData || regionAnswers) && ! luogu);
 	samplesBox->setVisible(testData);
+	luoguSampleFolderBox->setVisible(luogu);
+	luoguStatementBox->setVisible(luogu);
 	const bool showStatement = ! testData && ! answers;
 	statementLabel->setVisible(showStatement);
 	statementList->setVisible(showStatement);
 	statementAllButton->setVisible(showStatement);
 	statementNoneButton->setVisible(showStatement);
-	nestedBox->setVisible(! answers);
-	encryptBox->setVisible(! regionAnswers);
-	passwordRowWidget->setVisible(! regionAnswers);
+	statementList->setEnabled(! luogu || luoguStatementBox->isChecked());
+	nestedBox->setVisible(! answers && ! luogu);
+	answersFolderBox->setVisible(answers);
+	wrapBox->setVisible(! luogu);
+	encryptBox->setVisible(! regionAnswers && ! luogu);
+	passwordRowWidget->setVisible(! regionAnswers && ! luogu);
 	regionPasswordToggle->setVisible(regionAnswers);
 	regionPasswordPanel->setVisible(regionAnswers && regionPasswordToggle->isChecked());
+	exportButton->setText(luogu ? tr("Export") : tr("Export .zip"));
 
 	if (answers)
 		wrapBox->setText(tr("Also wrap everything in a folder named after the contest day file"));
@@ -348,12 +451,6 @@ void ExportWidget::syncOptionWidgets() {
 
 		if (keys != regionPasswordKeys)
 			rebuildRegionPasswordRows();
-	} else if (answers) {
-		structureBox->setEnabled(true);
-		structureBox->setText(tr("Put everything inside an answers/ folder"));
-		structureBox->setToolTip(
-		    tr("Checked: the outer answers.zip holds one answers/ folder with every contestant inside it. "
-		       "Unchecked: the contestant folders sit at the top level."));
 	} else if (testData) {
 		structureBox->setText(tr("Keep the original folder structure (data/, graders/, ...)"));
 	}
@@ -454,7 +551,7 @@ void ExportWidget::reloadStatementFiles() {
 		if (leftPdf != rightPdf)
 			return leftPdf;
 
-		return QString::compare(left, right, Qt::CaseInsensitive) < 0;
+		return naturalCompare(left, right) < 0;
 	});
 
 	const QString fallback = defaultStatementFile;
@@ -672,10 +769,13 @@ void ExportWidget::syncOptions() {
 	const bool regionAnswers = regionAnswersActive();
 	builder->setWrapInFolder(wrapBox->isChecked());
 	builder->setNestedZip(answers ? false : nestedBox->isChecked());
+	builder->setAnswersFolder(answers && answersFolderBox->isChecked());
 	builder->setRegionSubfolders(structureBox->isChecked());
 	builder->setOneFolderPerTask(perTaskBox->isChecked());
 	builder->setKeepStructure(structureBox->isChecked());
 	builder->setIncludeSamples(samplesBox->isChecked());
+	builder->setLuoguSampleFolder(luoguSampleFolderBox->isChecked());
+	builder->setLuoguStatement(luoguStatementBox->isChecked());
 	builder->setStatementFiles(checkedStatementFiles());
 	builder->setEncryptionMethod(PackageBuilder::Aes256Encryption);
 	// With regions the outer answers.zip stays unencrypted; every region zip is encrypted on its own.
@@ -820,8 +920,14 @@ void ExportWidget::refresh() {
 	reloadStatementFiles();
 	syncOptions();
 
-	builder->setOutputFile(builder->defaultOutputFile());
-	outputLabel->setText(QDir::toNativeSeparators(builder->defaultOutputFile()));
+	const QString outputTarget = builder->defaultOutputFile();
+	builder->setOutputFile(outputTarget);
+
+	if (builder->kind() == PackageBuilder::LuoguPackage)
+		outputLabel->setText(QDir::toNativeSeparators(outputTarget) + QDir::separator());
+	else
+		outputLabel->setText(QDir::toNativeSeparators(outputTarget));
+
 	cachedFileState = builder->fileState();
 
 	const PackageBuilder::Plan plan = builder->collectItems();
@@ -857,7 +963,8 @@ void ExportWidget::refresh() {
 
 	buildTreeStep();
 
-	if (builder->kind() == PackageBuilder::ContestantPackage) {
+	if (builder->kind() == PackageBuilder::ContestantPackage ||
+	    (builder->kind() == PackageBuilder::LuoguPackage && builder->luoguStatement())) {
 		const QStringList missing = missingStatementFiles();
 
 		if (! missing.isEmpty())
@@ -892,8 +999,10 @@ void ExportWidget::exportClicked() {
 
 	refresh();
 
+	const bool luogu = builder->kind() == PackageBuilder::LuoguPackage;
 	const QString target = builder->defaultOutputFile();
-	const QStringList missing = builder->kind() == PackageBuilder::ContestantPackage
+	const QStringList missing = builder->kind() == PackageBuilder::ContestantPackage ||
+	                                    (luogu && luoguStatementBox->isChecked())
 	                                ? missingStatementFiles()
 	                                : QStringList();
 
@@ -923,18 +1032,27 @@ void ExportWidget::exportClicked() {
 	QMessageBox doneBox(QMessageBox::Information, tr("Export"),
 	                    tr("Export is done") + QChar('\n') + QDir::toNativeSeparators(target),
 	                    QMessageBox::NoButton, this);
-	QPushButton *openFileButton = doneBox.addButton(tr("Open file"), QMessageBox::ActionRole);
+	QPushButton *openFileButton =
+	    luogu ? nullptr : doneBox.addButton(tr("Open file"), QMessageBox::ActionRole);
 	QPushButton *openFolderButton =
-	    doneBox.addButton(tr("Open containing folder"), QMessageBox::ActionRole);
+	    doneBox.addButton(luogu ? tr("Open folder") : tr("Open containing folder"),
+	                      QMessageBox::ActionRole);
 	doneBox.addButton(QMessageBox::Ok);
 	doneBox.exec();
 
-	if (doneBox.clickedButton() == openFileButton) {
+	if (openFileButton && doneBox.clickedButton() == openFileButton) {
 		if (! QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(target).absoluteFilePath())))
 			QMessageBox::warning(this, tr("Export"),
 			                     tr("Cannot open %1").arg(QDir::toNativeSeparators(target)),
 			                     QMessageBox::Ok);
 	} else if (doneBox.clickedButton() == openFolderButton) {
-		showInFileManager(target);
+		if (luogu) {
+			if (! QDesktopServices::openUrl(QUrl::fromLocalFile(target)))
+				QMessageBox::warning(this, tr("Export"),
+				                     tr("Cannot open %1").arg(QDir::toNativeSeparators(target)),
+				                     QMessageBox::Ok);
+		} else {
+			showInFileManager(target);
+		}
 	}
 }

@@ -11,6 +11,7 @@
 #include "core/task.h"
 #include "core/testcase.h"
 #include <QDir>
+#include <QDirIterator>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
@@ -23,7 +24,8 @@
 #include <QSet>
 #include <QStringList>
 #include <QTemporaryDir>
-
+#include <filesystem>
+#include <system_error>
 #include <utility>
 
 namespace {
@@ -197,16 +199,51 @@ namespace {
 		return outcome;
 	}
 
-	int clearFiles(const QString &directory) {
+	int clearFiles(const QString &directory, const QStringList &suffixes) {
 		QDir dir(directory);
 		int removed = 0;
 
 		for (const QFileInfo &info : dir.entryInfoList(QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot)) {
-			if (QFile::remove(info.absoluteFilePath()))
+			const QString name = info.fileName();
+			bool recognized = false;
+
+			for (const QString &suffix : suffixes) {
+				if (! suffix.isEmpty() && name.endsWith(suffix, Qt::CaseInsensitive)) {
+					recognized = true;
+					break;
+				}
+			}
+
+			if (recognized && QFile::remove(info.absoluteFilePath()))
 				removed++;
 		}
 
 		return removed;
+	}
+
+	std::filesystem::path nativePath(const QString &path) {
+#if defined(Q_OS_WIN)
+		return std::filesystem::path(path.toStdWString());
+#else
+		return std::filesystem::path(QFile::encodeName(path).constData());
+#endif
+	}
+
+	int touchFiles(const QString &directory) {
+		int touched = 0;
+		QDirIterator iterator(directory, QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot,
+		                      QDirIterator::Subdirectories);
+
+		while (iterator.hasNext()) {
+			std::error_code error;
+			std::filesystem::last_write_time(nativePath(iterator.next()),
+			                                 std::filesystem::file_time_type::clock::now(), error);
+
+			if (! error)
+				++touched;
+		}
+
+		return touched;
 	}
 
 	QString firstLines(const QByteArray &text, int maxLength = 4000) {
@@ -1089,7 +1126,9 @@ bool DataGenerator::run(const Options &options, Result *result) {
 	QDir().mkpath(downDir);
 
 	if (fullRun && options.writeMode == Options::WriteMode::Overwrite) {
-		const int removed = clearFiles(dataDir) + clearFiles(downDir);
+		const int removed =
+		    clearFiles(dataDir, {options.inputSuffix, options.outputSuffix}) +
+		    clearFiles(downDir, {options.inputSuffix, options.sampleSuffix});
 
 		if (removed > 0)
 			log(tr("Removed %1 old file(s) from data/ and down/.").arg(removed));
@@ -1392,6 +1431,9 @@ bool DataGenerator::run(const Options &options, Result *result) {
 		              .arg(result->testCount())
 		              .arg(result->sampleAnswers.size()));
 	}
+
+	touchFiles(dataDir);
+	touchFiles(downDir);
 
 	result->ok = true;
 	return true;

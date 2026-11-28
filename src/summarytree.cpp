@@ -11,6 +11,7 @@
 #include "addtestcaseswizard.h"
 #include "base/settings.h"
 #include "core/contest.h"
+#include "core/datagenerator.h"
 #include "core/task.h"
 #include "core/testcase.h"
 #include "exttestcasemodifierdialog.h"
@@ -188,6 +189,7 @@ void SummaryTree::addTask() {
 	newItem->setFlags(Qt::ItemIsEditable | Qt::ItemIsSelectable | Qt::ItemIsEnabled);
 	newItem->setText(0, title);
 	Settings::ensureTaskDirs(fileName);
+	DataGenerator::ensureSolutionTemplate(Settings::dataPath() + fileName);
 	emit taskChanged();
 }
 

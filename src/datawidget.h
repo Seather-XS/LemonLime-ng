@@ -14,6 +14,7 @@ class Contest;
 class Settings;
 class Task;
 class QCheckBox;
+class QRadioButton;
 class QGroupBox;
 class QLabel;
 class QLineEdit;
@@ -75,6 +76,7 @@ class DataWidget : public QWidget {
 	void startGeneration(bool useWrongs);
 	void regenerateTests(const QList<int> &indices, bool useWrongs);
 	QList<int> selectedPlanIndices() const;
+	void setWrongControlsEnabled(bool enabled);
 	void rebuildWrongTable();
 	void updateWrongTotals();
 	void newWrongSolution();
@@ -114,11 +116,11 @@ class DataWidget : public QWidget {
 	QCheckBox *noInputBox{};
 	QCheckBox *noOutputBox{};
 	QCheckBox *disableSolutionTleMleBox{};
-	QCheckBox *overwriteBox{};
-	QCheckBox *appendBox{};
+	QRadioButton *overwriteBox{};
+	QRadioButton *appendBox{};
 	QPushButton *generateButton{};
 	QPushButton *wrongGenerateButton{};
-	QPushButton *cancelButton{};
+	QPushButton *runningGenerateButton{};
 	QPushButton *openFolderButton{};
 	QPushButton *editGeneratorButton{};
 	QPushButton *editSolutionButton{};
@@ -150,6 +152,7 @@ class DataWidget : public QWidget {
 
 	QThread *generateThread{};
 	bool generateOk{false};
+	bool generationCancelling{false};
 	bool lastUseWrongs{false};
 	bool pendingPartial{false};
 	QList<int> pendingIndices;

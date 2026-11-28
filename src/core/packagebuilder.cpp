@@ -21,7 +21,6 @@
 #include <QMap>
 #include <QRandomGenerator>
 #include <QSet>
-#include <QtCore/private/qzipwriter_p.h>
 #include <algorithm>
 #include <memory>
 #ifdef LEMON_HAVE_ZLIB
@@ -308,40 +307,31 @@ namespace {
 		return bytes;
 	}
 
+	quint16 dosTimeOf(const QDateTime &modified) {
+		const QDateTime stamp = modified.isValid() ? modified : QDateTime::currentDateTime();
+		const QTime time = stamp.time();
+		return quint16((time.hour() << 11) | (time.minute() << 5) | (time.second() / 2));
+	}
+
+	quint16 dosDateOf(const QDateTime &modified) {
+		const QDateTime stamp = modified.isValid() ? modified : QDateTime::currentDateTime();
+		const QDate date = stamp.date();
+		// The zip format cannot go below 1980.
+		const int year = qBound(1980, date.year(), 2107);
+		return quint16(((year - 1980) << 9) | (date.month() << 5) | date.day());
+	}
+
 	class ArchiveWriter {
 	  public:
 		virtual ~ArchiveWriter() = default;
-		virtual void addDirectory(const QString &path) = 0;
-		virtual void addFile(const QString &path, const QByteArray &data) = 0;
+		virtual void addDirectory(const QString &path, const QDateTime &modified) = 0;
+		virtual void addFile(const QString &path, const QByteArray &data, const QDateTime &modified) = 0;
 		virtual bool finish(QString *error) = 0;
 	};
 
-	class QtArchiveWriter : public ArchiveWriter {
+	class ZipArchiveWriter : public ArchiveWriter {
 	  public:
-		explicit QtArchiveWriter(QIODevice *device) : writer(device) {}
-
-		void addDirectory(const QString &path) override { writer.addDirectory(path); }
-
-		void addFile(const QString &path, const QByteArray &data) override { writer.addFile(path, data); }
-
-		bool finish(QString *error) override {
-			writer.close();
-
-			if (writer.status() != QZipWriter::NoError) {
-				*error = QCoreApplication::translate("PackageBuilder", "Cannot write the archive");
-				return false;
-			}
-
-			return true;
-		}
-
-	  private:
-		QZipWriter writer;
-	};
-
-	class EncryptedArchiveWriter : public ArchiveWriter {
-	  public:
-		enum class Method { Aes256, ZipCrypto };
+		enum class Method { None, Aes256, ZipCrypto };
 
 		struct Entry {
 			QByteArray name;
@@ -353,44 +343,53 @@ namespace {
 			quint32 offset{};
 			quint16 method{};
 			quint16 flags{};
+			quint16 time{};
+			quint16 date{};
 			bool isDirectory{false};
 		};
 
-		EncryptedArchiveWriter(QIODevice *device, const QByteArray &password, Method method)
-		    : out(device), password(password), method(method), dosTime(dosTimeStamp()),
-		      dosDate(dosDateStamp()) {}
+		ZipArchiveWriter(QIODevice *device, const QByteArray &password, Method method)
+		    : out(device), password(password), method(method) {}
 
-		void addDirectory(const QString &path) override {
+		void addDirectory(const QString &path, const QDateTime &modified) override {
 			QByteArray name = path.toUtf8();
 
 			if (! name.endsWith('/'))
 				name.append('/');
 
-			writeLocalHeader(name, 0, 0, 0, {}, 0, 0x0800, {}, 20);
+			const quint16 time = dosTimeOf(modified);
+			const quint16 date = dosDateOf(modified);
+			writeLocalHeader(name, 0, 0, 0, {}, 0, 0x0800, {}, 20, time, date);
 
 			Entry entry;
 			entry.name = name;
 			entry.flags = 0x0800;
 			entry.offset = lastOffset;
 			entry.isDirectory = true;
+			entry.time = time;
+			entry.date = date;
 			entries.append(entry);
 		}
 
-		void addFile(const QString &path, const QByteArray &data) override {
+		void addFile(const QString &path, const QByteArray &data, const QDateTime &modified) override {
 			const QByteArray name = path.toUtf8();
 			const quint32 crc = crc32Of(data);
 			QByteArray payload = rawDeflate(data);
-			quint16 method = 8;
+			quint16 compression = 8;
 
 			if (payload.isEmpty() || payload.size() >= data.size()) {
 				payload = data;
-				method = 0;
+				compression = 0;
 			}
+
+			const quint16 time = dosTimeOf(modified);
+			const quint16 date = dosDateOf(modified);
 
 			QByteArray body;
 			QByteArray extra;
 			quint32 storedCrc = crc;
 			quint16 version = 20;
+			quint16 flags = 0x0800;
 
 			if (this->method == Method::Aes256) {
 				QByteArray salt(16, '\0');
@@ -410,11 +409,12 @@ namespace {
 
 				body = salt + verifier + encrypted + auth;
 				extra = littleEndian16(0x9901) + littleEndian16(7) + littleEndian16(2) + QByteArray("AE", 2) +
-				        QByteArray(1, char(0x03)) + littleEndian16(method);
+				        QByteArray(1, char(0x03)) + littleEndian16(compression);
 				storedCrc = 0;
 				version = 51;
-				method = 99;
-			} else {
+				flags = 0x0801;
+				compression = 99;
+			} else if (this->method == Method::ZipCrypto) {
 				QByteArray header(12, '\0');
 
 				for (int i = 0; i < 11; i++)
@@ -426,13 +426,16 @@ namespace {
 				QByteArray encrypted = crypto.encrypt(header);
 				encrypted.append(crypto.encrypt(payload));
 				body = encrypted;
+				flags = 0x0801;
 
 				if (ZipCrypto(password).decrypt(encrypted.left(12)).at(11) != char((crc >> 24) & 0xFFu))
 					selfCheckFailed = true;
+			} else {
+				body = payload;
 			}
 
-			writeLocalHeader(name, storedCrc, quint32(body.size()), quint32(data.size()), body, method,
-			                 entryFlags(), extra, version);
+			writeLocalHeader(name, storedCrc, quint32(body.size()), quint32(data.size()), body,
+			                 compression, flags, extra, version, time, date);
 
 			Entry entry;
 			entry.name = name;
@@ -441,8 +444,10 @@ namespace {
 			entry.crc = storedCrc;
 			entry.compressedSize = quint32(body.size());
 			entry.uncompressedSize = quint32(data.size());
-			entry.method = method;
-			entry.flags = entryFlags();
+			entry.method = compression;
+			entry.flags = flags;
+			entry.time = time;
+			entry.date = date;
 			entry.offset = lastOffset;
 			entries.append(entry);
 		}
@@ -462,8 +467,8 @@ namespace {
 				writeU16(entry.versionNeeded);
 				writeU16(entry.flags);
 				writeU16(entry.method);
-				writeU16(dosTime);
-				writeU16(dosDate);
+				writeU16(entry.time);
+				writeU16(entry.date);
 				writeU32(entry.crc);
 				writeU32(entry.compressedSize);
 				writeU32(entry.uncompressedSize);
@@ -499,18 +504,6 @@ namespace {
 		}
 
 	  private:
-		static quint16 entryFlags() { return 0x0001 | 0x0800; }
-
-		static quint16 dosTimeStamp() {
-			const QTime now = QTime::currentTime();
-			return quint16((now.hour() << 11) | (now.minute() << 5) | (now.second() / 2));
-		}
-
-		static quint16 dosDateStamp() {
-			const QDate now = QDate::currentDate();
-			return quint16(((now.year() - 1980) << 9) | (now.month() << 5) | now.day());
-		}
-
 		void writeU16(quint16 value) {
 			const char bytes[2] = {char(value & 0xFFu), char((value >> 8) & 0xFFu)};
 			out->write(bytes, 2);
@@ -524,14 +517,15 @@ namespace {
 
 		void writeLocalHeader(const QByteArray &name, quint32 crc, quint32 compressedSize,
 		                      quint32 uncompressedSize, const QByteArray &body, quint16 method,
-		                      quint16 flags, const QByteArray &extra, quint16 version) {
+		                      quint16 flags, const QByteArray &extra, quint16 version, quint16 time,
+		                      quint16 date) {
 			lastOffset = quint32(out->pos());
 			writeU32(0x04034b50);
 			writeU16(version);
 			writeU16(flags);
 			writeU16(method);
-			writeU16(dosTime);
-			writeU16(dosDate);
+			writeU16(time);
+			writeU16(date);
 			writeU32(crc);
 			writeU32(compressedSize);
 			writeU32(uncompressedSize);
@@ -593,8 +587,6 @@ namespace {
 		QIODevice *out;
 		QByteArray password;
 		Method method;
-		quint16 dosTime;
-		quint16 dosDate;
 		quint32 lastOffset{};
 		QList<Entry> entries;
 		bool selfCheckFailed{false};
@@ -603,20 +595,31 @@ namespace {
 	std::unique_ptr<ArchiveWriter> makeWriter(QIODevice *device, const QByteArray &password,
 	                                          PackageBuilder::EncryptionMethod method) {
 		if (password.isEmpty())
-			return std::make_unique<QtArchiveWriter>(device);
+			return std::make_unique<ZipArchiveWriter>(device, QByteArray(),
+			                                          ZipArchiveWriter::Method::None);
 
 		const auto writerMethod = method == PackageBuilder::ZipCryptoEncryption
-		                              ? EncryptedArchiveWriter::Method::ZipCrypto
-		                              : EncryptedArchiveWriter::Method::Aes256;
-		return std::make_unique<EncryptedArchiveWriter>(device, password, writerMethod);
+		                              ? ZipArchiveWriter::Method::ZipCrypto
+		                              : ZipArchiveWriter::Method::Aes256;
+		return std::make_unique<ZipArchiveWriter>(device, password, writerMethod);
 	}
 
 	bool writeItems(ArchiveWriter *writer, const QList<PackageBuilder::Item> &items, QString *error,
-	                int *fileCount, int *dirCount) {
+	                int *fileCount, int *dirCount, bool keepTimestamps) {
 		for (const PackageBuilder::Item &item : items) {
+			// Only the answers package keeps the timestamps the files have on disk.
+			const QDateTime modified =
+			    keepTimestamps ? QFileInfo(item.sourcePath).lastModified() : QDateTime();
+
 			if (item.isDirectory) {
-				writer->addDirectory(item.archivePath);
+				writer->addDirectory(item.archivePath, modified);
 				++*dirCount;
+				continue;
+			}
+
+			if (! item.data.isNull()) {
+				writer->addFile(item.archivePath, item.data, modified);
+				++*fileCount;
 				continue;
 			}
 
@@ -628,7 +631,7 @@ namespace {
 				return false;
 			}
 
-			writer->addFile(item.archivePath, source.readAll());
+			writer->addFile(item.archivePath, source.readAll(), modified);
 			source.close();
 			++*fileCount;
 		}
@@ -640,7 +643,7 @@ namespace {
 PackageBuilder::PackageBuilder(QObject *parent) : QObject(parent) {}
 
 auto PackageBuilder::kindNames() -> QStringList {
-	return {tr("Contestant Directory"), tr("Test Data"), tr("Answers")};
+	return {tr("Contestant Directory"), tr("Test Data"), tr("Answers"), tr("Luogu Package")};
 }
 
 auto PackageBuilder::kindAt(int index) -> Kind {
@@ -678,6 +681,8 @@ void PackageBuilder::setWrapInFolder(bool value) { wrap = value; }
 void PackageBuilder::setNestedZip(bool value) { nested = value; }
 
 void PackageBuilder::setRegionSubfolders(bool value) { regionFolders = value; }
+
+void PackageBuilder::setAnswersFolder(bool value) { answersDir = value; }
 
 void PackageBuilder::setRegionPasswords(const QHash<QString, QString> &values) {
 	regionPasswd.clear();
@@ -740,6 +745,10 @@ void PackageBuilder::setStatementFiles(const QStringList &values) {
 }
 
 auto PackageBuilder::statementFiles() const -> QStringList { return statements; }
+
+void PackageBuilder::setLuoguSampleFolder(bool value) { luoguSampleDir = value; }
+
+void PackageBuilder::setLuoguStatement(bool value) { luoguStmt = value; }
 
 void PackageBuilder::setEncryptionMethod(EncryptionMethod value) { encryption = value; }
 
@@ -809,6 +818,7 @@ auto PackageBuilder::inputKey() const -> QString {
 	    QString::number(wrap ? 1 : 0),
 	    QString::number(nested ? 1 : 0),
 	    QString::number(regionFolders ? 1 : 0),
+	    QString::number(answersDir ? 1 : 0),
 	    regionParts.join(QChar('\x1f')),
 	    QString::number(contest && contest->getRegionEnabled() ? 1 : 0),
 	    contestantParts.join(QChar('\x1f')),
@@ -816,6 +826,8 @@ auto PackageBuilder::inputKey() const -> QString {
 	    QString::number(structure ? 1 : 0),
 	    QString::number(samples ? 1 : 0),
 	    statementFiles().join(QChar('\x1f')),
+	    QString::number(luoguSampleDir ? 1 : 0),
+	    QString::number(luoguStmt ? 1 : 0),
 	    dayRoot(),
 	    dayName(),
 	    QString::number(contest ? contest->getTaskList().size() : 0),
@@ -852,6 +864,9 @@ auto PackageBuilder::dayName() const -> QString {
 }
 
 auto PackageBuilder::defaultOutputFile() const -> QString {
+	if (packageKind == LuoguPackage)
+		return luoguOutputDir();
+
 	QString name;
 
 	switch (packageKind) {
@@ -863,6 +878,9 @@ auto PackageBuilder::defaultOutputFile() const -> QString {
 			name = QStringLiteral("answers");
 			break;
 
+		case LuoguPackage:
+			break;
+
 		case ContestantPackage:
 			name = Lemon::common::FileNameSafePart(dayName(), QStringLiteral("day"));
 			break;
@@ -871,6 +889,12 @@ auto PackageBuilder::defaultOutputFile() const -> QString {
 	const QString dir = dayFile.isEmpty() ? dayRoot() : QFileInfo(dayFile).absolutePath();
 
 	return QDir(dir).absoluteFilePath(Settings::exportPath() + name + QStringLiteral(".zip"));
+}
+
+auto PackageBuilder::luoguOutputDir() const -> QString {
+	const QString dir = dayFile.isEmpty() ? dayRoot() : QFileInfo(dayFile).absolutePath();
+
+	return QDir(dir).absoluteFilePath(Settings::luoguPath());
 }
 
 auto PackageBuilder::collectDownFiles(const QString &taskName) -> QList<QPair<QString, QString>> {
@@ -1052,6 +1076,24 @@ namespace {
 			rest = QFileInfo(rest).fileName();
 
 		return rest;
+	}
+
+	// Luogu only accepts test data file names that contain exactly one run of digits.
+	bool luoguNameHasSingleNumberRun(const QString &fileName) {
+		const QString base = QFileInfo(fileName).completeBaseName();
+		int runs = 0;
+		bool inDigits = false;
+
+		for (const QChar ch : base) {
+			const bool digit = ch.unicode() >= '0' && ch.unicode() <= '9';
+
+			if (digit && ! inDigits)
+				++runs;
+
+			inDigits = digit;
+		}
+
+		return runs == 1;
 	}
 
 	QStringList referencedDataFiles(const Task *task) {
@@ -1271,6 +1313,17 @@ auto PackageBuilder::collectAnswersPackage(Plan &plan) -> bool {
 
 	const bool byRegion = contest->getRegionEnabled();
 	const QString dayFolder = Lemon::common::FileNameSafePart(dayName(), QStringLiteral("day"));
+	const auto packagePrefix = [&]() {
+		QString prefix;
+
+		if (wrap)
+			prefix += dayFolder + QChar('/');
+
+		if (answersDir)
+			prefix += QStringLiteral("answers") + QChar('/');
+
+		return prefix;
+	};
 
 	QMap<QString, QList<Contestant *>> groups;
 
@@ -1328,20 +1381,14 @@ auto PackageBuilder::collectAnswersPackage(Plan &plan) -> bool {
 
 	if (! byRegion) {
 		QList<Item> content = grouped.value(QString());
-		QString prefix;
-
-		if (wrap)
-			prefix += dayFolder + QChar('/');
-
-		if (regionFolders)
-			prefix += QStringLiteral("answers") + QChar('/');
+		const QString prefix = packagePrefix();
 
 		for (auto &item : content)
 			item.archivePath = prefix + item.archivePath;
 
-		if (regionFolders) {
+		if (answersDir) {
 			Item dir;
-			dir.archivePath = prefix.left(prefix.size() - 1);
+			dir.archivePath = (wrap ? dayFolder + QChar('/') : QString()) + QStringLiteral("answers");
 			dir.isDirectory = true;
 			content.prepend(dir);
 		}
@@ -1355,18 +1402,23 @@ auto PackageBuilder::collectAnswersPackage(Plan &plan) -> bool {
 
 		plan.items = content;
 
-		const QString label =
-		    regionFolders ? (wrap ? dayFolder + QStringLiteral("/answers") : QStringLiteral("answers"))
-		                  : dayFolder;
+		const QString label = prefix.isEmpty() ? dayFolder : QString(prefix).chopped(1);
 		emit logMessage(tr("%1: %2 file(s)").arg(label).arg(content.size()));
 		return true;
 	}
 
-	const QString dayPrefix = wrap ? dayFolder + QChar('/') : QString();
+	const QString dayPrefix = packagePrefix();
 
 	if (wrap) {
 		Item dir;
 		dir.archivePath = dayFolder;
+		dir.isDirectory = true;
+		plan.items.append(dir);
+	}
+
+	if (answersDir) {
+		Item dir;
+		dir.archivePath = (wrap ? dayFolder + QChar('/') : QString()) + QStringLiteral("answers");
 		dir.isDirectory = true;
 		plan.items.append(dir);
 	}
@@ -1404,6 +1456,284 @@ auto PackageBuilder::collectAnswersPackage(Plan &plan) -> bool {
 		emit logMessage(tr("%1: %2 file(s)").arg(archive.name).arg(archive.items.size()));
 	}
 
+	return true;
+}
+
+auto PackageBuilder::collectLuoguPackage(Plan &plan) -> bool {
+	if (! contest) {
+		error = tr("No contest");
+		return false;
+	}
+
+	QSet<QString> usedLabels;
+
+	for (auto *task : contest->getTaskList()) {
+		const QString taskName = task->getDirectoryName();
+		const QString rawLabel = Lemon::common::FileNameSafePart(taskName, QStringLiteral("problem"));
+		QString label = rawLabel;
+
+		for (int suffix = 2; usedLabels.contains(label.toLower()); ++suffix)
+			label = rawLabel + QChar('_') + QString::number(suffix);
+
+		usedLabels.insert(label.toLower());
+
+		const QList<QPair<QString, QString>> downFiles = collectDownFiles(taskName);
+
+		if (downFiles.isEmpty()) {
+			emit logMessage(tr("%1: no sample data in down/").arg(label));
+		} else {
+			NestedArchive archive;
+			archive.name = label + QStringLiteral(".zip");
+
+			if (luoguSampleDir) {
+				Item dir;
+				dir.archivePath = label;
+				dir.isDirectory = true;
+				archive.items.append(dir);
+			}
+
+			for (const auto &file : downFiles) {
+				Item item;
+				item.archivePath = (luoguSampleDir ? label + QChar('/') : QString()) + file.first;
+				item.sourcePath = file.second;
+				archive.items.append(item);
+			}
+
+			plan.archives.append(archive);
+			emit logMessage(tr("%1: %2 sample file(s)").arg(archive.name).arg(downFiles.size()));
+		}
+
+		NestedArchive dataArchive;
+		dataArchive.name = label + QStringLiteral("_data.zip");
+
+		const QDir dataDir(
+		    QDir(dayRoot()).absoluteFilePath(Settings::dataPath() + taskName + QDir::separator() +
+		                                     QStringLiteral("data")));
+		QStringList config;
+		QStringList badNames;
+		QSet<QString> usedNames;
+		int point = 0;
+
+		for (auto *testCase : task->getTestCaseList()) {
+			if (! testCase)
+				continue;
+
+			const QStringList inputs = testCase->getInputFiles();
+			const QStringList outputs = testCase->getOutputFiles();
+			const int count = qMin(inputs.size(), outputs.size());
+			const int fullScore = testCase->getFullScore();
+			const int baseScore = count > 0 ? fullScore / count : 0;
+			const int extraScore = count > 0 ? fullScore % count : 0;
+
+			for (int i = 0; i < count; ++i) {
+				const QString inputRelative = dataPathRelativeToTask(task, inputs.at(i));
+				const QString outputRelative = dataPathRelativeToTask(task, outputs.at(i));
+				const QString inputPath = dataDir.absoluteFilePath(inputRelative);
+				const QString outputPath = dataDir.absoluteFilePath(outputRelative);
+
+				if (inputRelative.isEmpty() || ! QFileInfo::exists(inputPath)) {
+					emit logMessage(tr("%1: input file %2 was not found in data/")
+					                    .arg(label, QDir::toNativeSeparators(inputs.at(i))));
+					continue;
+				}
+
+				if (outputRelative.isEmpty() || ! QFileInfo::exists(outputPath)) {
+					emit logMessage(tr("%1: output file %2 was not found in data/")
+					                    .arg(label, QDir::toNativeSeparators(outputs.at(i))));
+					continue;
+				}
+
+				// Luogu wants a flat archive, so keep the file names but drop any sub folder.
+				const QString inputName = QFileInfo(inputRelative).fileName();
+				const QString outputName = QFileInfo(outputRelative).fileName();
+				const QStringList names = {inputName, outputName};
+				const QStringList paths = {inputPath, outputPath};
+				bool conflict = false;
+
+				for (const QString &name : names) {
+					if (! usedNames.contains(name))
+						continue;
+
+					emit logMessage(
+					    tr("%1: %2 is already used by another test point, skipped").arg(label, name));
+					conflict = true;
+				}
+
+				if (conflict)
+					continue;
+
+				++point;
+
+				for (int j = 0; j < names.size(); ++j) {
+					if (usedNames.contains(names.at(j)))
+						continue;
+
+					usedNames.insert(names.at(j));
+					Item dataItem;
+					dataItem.archivePath = names.at(j);
+					dataItem.sourcePath = paths.at(j);
+					dataArchive.items.append(dataItem);
+				}
+
+				for (const QString &name : names)
+					if (! badNames.contains(name) && ! luoguNameHasSingleNumberRun(name))
+						badNames.append(name);
+
+				QStringList fields;
+
+				if (testCase->getTimeLimit() > 0)
+					fields << QStringLiteral("  timeLimit: %1").arg(testCase->getTimeLimit());
+
+				if (testCase->getMemoryLimit() > 0)
+					fields << QStringLiteral("  memoryLimit: %1").arg(testCase->getMemoryLimit() * 1024);
+
+				const int score = baseScore + (i < extraScore ? 1 : 0);
+
+				if (score > 0)
+					fields << QStringLiteral("  score: %1").arg(score);
+
+				// Nothing to say about this point: leave it out so Luogu fills in its defaults.
+				if (fields.isEmpty())
+					continue;
+
+				config << inputName + QChar(':');
+
+				for (const QString &field : fields)
+					config << field;
+			}
+		}
+
+		if (point == 0) {
+			emit logMessage(tr("%1: no test data to export").arg(label));
+		} else {
+			if (! config.isEmpty()) {
+				Item configItem;
+				configItem.archivePath = QStringLiteral("config.yml");
+				configItem.data = (config.join(QChar('\n')) + QChar('\n')).toUtf8();
+				dataArchive.items.prepend(configItem);
+			}
+
+			plan.archives.append(dataArchive);
+			emit logMessage(tr("%1: %2 test point(s)").arg(dataArchive.name).arg(point));
+		}
+
+		if (! badNames.isEmpty())
+			emit logMessage(tr("%1: Luogu wants exactly one run of digits in a data file name, check %2")
+			                    .arg(label, badNames.join(QStringLiteral(", "))));
+
+		if (task->getTaskType() != Task::Traditional ||
+		    task->getComparisonMode() == Task::LemonSpecialJudgeMode ||
+		    task->getComparisonMode() == Task::TestlibSpecialJudgeMode)
+			emit logMessage(tr("%1: check the special judge or interactor on Luogu by hand").arg(label));
+	}
+
+	if (luoguStmt) {
+		for (const QString &statementName : statementFiles()) {
+			const QString path = QDir(dayRoot()).absoluteFilePath(Settings::statementPath() + statementName);
+
+			if (! QFileInfo(path).isFile()) {
+				emit logMessage(tr("Statement file not found: %1").arg(QDir::toNativeSeparators(path)));
+				continue;
+			}
+
+			Item item;
+			item.archivePath = statementName;
+			item.sourcePath = path;
+			plan.items.append(item);
+		}
+	}
+
+	return true;
+}
+
+auto PackageBuilder::writeLuoguArchive(const QString &target, const QList<Item> &items) -> bool {
+	if (QFileInfo::exists(target) && ! QFile::remove(target)) {
+		error = tr("Cannot overwrite %1").arg(QDir::toNativeSeparators(target));
+		return false;
+	}
+
+	emit logMessage(tr("Writing %1").arg(QDir::toNativeSeparators(target)));
+
+	QFile out(target);
+
+	if (! out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+		error = tr("Cannot open file %1").arg(QDir::toNativeSeparators(target));
+		return false;
+	}
+
+	// Luogu zips are never encrypted; an empty password yields a plain archive.
+	std::unique_ptr<ArchiveWriter> writer = makeWriter(&out, QByteArray(), Aes256Encryption);
+	int fileCount = 0;
+	int dirCount = 0;
+
+	if (! writeItems(writer.get(), items, &error, &fileCount, &dirCount, false))
+		return false;
+
+	if (! writer->finish(&error))
+		return false;
+
+	out.close();
+
+	if (out.error() != QFileDevice::NoError) {
+		error = out.errorString();
+		return false;
+	}
+
+	emit logMessage(tr("%1: %2 folder(s), %3 file(s)")
+	                    .arg(QFileInfo(target).fileName())
+	                    .arg(dirCount)
+	                    .arg(fileCount));
+	return true;
+}
+
+auto PackageBuilder::buildLuogu() -> bool {
+	const Plan plan = collectItems();
+
+	if (! error.isEmpty())
+		return false;
+
+	if (plan.archives.isEmpty() && plan.items.isEmpty()) {
+		error = tr("Nothing to export");
+		return false;
+	}
+
+	const QString dir = luoguOutputDir();
+
+	if (! QDir().mkpath(dir)) {
+		error = tr("Cannot make folder %1").arg(QDir::toNativeSeparators(dir));
+		return false;
+	}
+
+	for (const NestedArchive &archive : plan.archives)
+		if (! writeLuoguArchive(QDir(dir).absoluteFilePath(archive.name), archive.items))
+			return false;
+
+	for (const Item &item : plan.items) {
+		const QString target = QDir(dir).absoluteFilePath(item.archivePath);
+
+		if (QFileInfo::exists(target) && ! QFile::remove(target)) {
+			error = tr("Cannot overwrite %1").arg(QDir::toNativeSeparators(target));
+			return false;
+		}
+
+		if (! QFile::copy(item.sourcePath, target)) {
+			error = tr("Cannot copy %1 to %2")
+			            .arg(QDir::toNativeSeparators(item.sourcePath),
+			                 QDir::toNativeSeparators(target));
+			return false;
+		}
+
+		// Only the answers package keeps original times; this copy is a fresh export artifact.
+		QFile copied(target);
+
+		if (copied.open(QIODevice::ReadWrite))
+			copied.setFileTime(QDateTime::currentDateTime(), QFileDevice::FileModificationTime);
+
+		emit logMessage(tr("Copied %1").arg(QDir::toNativeSeparators(target)));
+	}
+
+	emit logMessage(
+	    tr("Done: %1 archive(s) in %2").arg(plan.archives.size()).arg(QDir::toNativeSeparators(dir)));
 	return true;
 }
 
@@ -1447,6 +1777,15 @@ auto PackageBuilder::collectItems() -> Plan {
 			}
 
 			break;
+
+		case LuoguPackage:
+			if (! collectLuoguPackage(plan)) {
+				plan.items.clear();
+				plan.archives.clear();
+				return plan;
+			}
+
+			break;
 	}
 
 	if (planCache.size() > 8)
@@ -1460,6 +1799,9 @@ auto PackageBuilder::build() -> bool {
 	error.clear();
 
 	clearCache();
+
+	if (packageKind == LuoguPackage)
+		return buildLuogu();
 
 	const Plan plan = collectItems();
 
@@ -1495,8 +1837,9 @@ auto PackageBuilder::build() -> bool {
 	std::unique_ptr<ArchiveWriter> writer = makeWriter(&out, pass.toUtf8(), encryption);
 	int fileCount = 0;
 	int dirCount = 0;
+	const bool keepTimestamps = packageKind == AnswersPackage;
 
-	if (! writeItems(writer.get(), plan.items, &error, &fileCount, &dirCount))
+	if (! writeItems(writer.get(), plan.items, &error, &fileCount, &dirCount, keepTimestamps))
 		return false;
 
 	for (const NestedArchive &archive : plan.archives) {
@@ -1507,7 +1850,7 @@ auto PackageBuilder::build() -> bool {
 		int innerFiles = 0;
 		int innerDirs = 0;
 
-		if (! writeItems(inner.get(), archive.items, &error, &innerFiles, &innerDirs))
+		if (! writeItems(inner.get(), archive.items, &error, &innerFiles, &innerDirs, keepTimestamps))
 			return false;
 
 		if (! inner->finish(&error))
@@ -1519,7 +1862,7 @@ auto PackageBuilder::build() -> bool {
 		if (! archive.password.isEmpty())
 			emit logMessage(tr("%1 is encrypted with its own password").arg(archive.name));
 
-		writer->addFile(archive.name, buffer.data());
+		writer->addFile(archive.name, buffer.data(), QDateTime::currentDateTime());
 		++fileCount;
 	}
 

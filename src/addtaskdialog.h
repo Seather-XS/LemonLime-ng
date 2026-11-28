@@ -25,6 +25,8 @@ class AddTaskDialog : public QDialog {
 	explicit AddTaskDialog(QWidget *parent = nullptr);
 	~AddTaskDialog();
 	void addTask(const QString &, int, int, int);
+	void setTaskConfiguration(int, Task::TaskType, Task::ComparisonMode, const QString &,
+	                          const QString &, const QString &);
 	void setSourceRoot(const QString &);
 	int getFullScore(int) const;
 	int getTimeLimit(int) const;

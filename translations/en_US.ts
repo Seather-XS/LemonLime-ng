@@ -1634,6 +1634,33 @@ This cannot be undone.</translation>
         <translation></translation>
     </message>
     <message>
+        <location filename="../src/exportwidget.cpp" line="218"/>
+        <location filename="../src/exportwidget.cpp" line="376"/>
+        <source>Put the sample data in a folder with the same name as the zip</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/exportwidget.cpp" line="378"/>
+        <source>Checked: &lt;task&gt;.zip holds a &lt;task&gt;/ folder with the sample files inside. Unchecked: the sample files sit at the top level of the zip.</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/exportwidget.cpp" line="220"/>
+        <location filename="../src/exportwidget.cpp" line="380"/>
+        <source>Export the statement file(s)</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/exportwidget.cpp" line="382"/>
+        <source>Copies the statement files checked below next to the zips in dist/luogu/.</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/exportwidget.cpp" line="1038"/>
+        <source>Open folder</source>
+        <translation></translation>
+    </message>
+    <message>
         <location filename="../src/exportwidget.cpp" line="211"/>
         <location filename="../src/exportwidget.cpp" line="252"/>
         <source>Adds one more level: the .zip contains a &lt;day&gt;/ folder holding everything.</source>
@@ -1772,6 +1799,10 @@ Export anyway?</source>
         <location filename="../src/exportwidget.cpp" line="885"/>
         <source>Fill in a password for these regions, or untick them: %1</source>
         <translation></translation>
+    </message>
+    <message>
+        <source>Checked: everything sits under one answers/ folder inside the zip. Unchecked: the region folders (or the contestant folders) stay at the top level.</source>
+        <translation>Checked: everything sits under one answers/ folder inside the zip. Unchecked: the region folders (or the contestant folders) stay at the top level.</translation>
     </message>
 </context>
 <context>
@@ -3420,6 +3451,10 @@ No: remove it from the contest only.</translation>
         <source>Generate the test data with gen.cpp + sol.cpp in the generator folder...</source>
         <translation>Generate the test data with gen.cpp + sol.cpp in the generator folder...</translation>
     </message>
+    <message>
+        <source>LemonLime</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>NewContestDialog</name>
@@ -3589,6 +3624,71 @@ No: remove it from the contest only.</translation>
     <message>
         <location filename="../src/core/packagebuilder.cpp" line="419"/>
         <source>Contestant Directory</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1468"/>
+        <source>%1: no sample data in down/</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1559"/>
+        <source>%1: %2 is already used by another test point, skipped</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1623"/>
+        <source>%1: Luogu wants exactly one run of digits in a data file name, check %2</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1488"/>
+        <source>%1: %2 sample file(s)</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1518"/>
+        <source>%1: input file %2 was not found in data/</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1524"/>
+        <source>%1: output file %2 was not found in data/</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1574"/>
+        <source>%1: no test data to export</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1581"/>
+        <source>%1: %2 test point(s)</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1587"/>
+        <source>%1: check the special judge or interactor on Luogu by hand</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1679"/>
+        <source>Cannot copy %1 to %2</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1685"/>
+        <source>Copied %1</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1689"/>
+        <source>Done: %1 archive(s) in %2</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="649"/>
+        <source>Luogu Package</source>
         <translation></translation>
     </message>
     <message>
@@ -3837,6 +3937,10 @@ No: remove it from the contest only.</translation>
         <location filename="../src/core/subtaskdependencelib.h" line="37"/>
         <source>Lost</source>
         <translation>Lost</translation>
+    </message>
+    <message>
+        <source>Unsupported statement code font: %1</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -5287,6 +5391,18 @@ p, li { white-space: pre-wrap; }
         <source>Memory Limit Exceeded</source>
         <translation>Memory Limit Exceeded</translation>
     </message>
+    <message>
+        <source>Cannot clear the temporary model output file.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cannot start the model solution: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cannot overwrite %1.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>DataWidget</name>
@@ -5732,13 +5848,8 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>
-        <source>Replace the test cases of this task with the generated ones, and clear the old files in data/ and down/ first.</source>
-        <translation>Replace the test cases of this task with the generated ones, and clear the old files in data/ and down/ first.</translation>
-    </message>
-    <message>
-        <location filename="../src/datawidget.cpp"/>
-        <source>Keep the existing test cases and the old files; the generation stops when a file name is already taken. Leave both unchecked to keep the test cases untouched.</source>
-        <translation>Keep the existing test cases and the old files; the generation stops when a file name is already taken. Leave both unchecked to keep the test cases untouched.</translation>
+        <source>Replace the test cases of this task with the generated ones, and clear the old input/output files in data/ and down/ first.</source>
+        <translation>Replace the test cases of this task with the generated ones, and clear the old input/output files in data/ and down/ first.</translation>
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>
@@ -5854,6 +5965,10 @@ p, li { white-space: pre-wrap; }
         <location filename="../src/datawidget.cpp"/>
         <source>A test point is kept only when the summed weight of the wrong solutions that behaved as required reaches this threshold; otherwise the set is removed and generated again.</source>
         <translation>A test point is kept only when the summed weight of the wrong solutions that behaved as required reaches this threshold; otherwise the set is removed and generated again.</translation>
+    </message>
+    <message>
+        <source>Keep the existing test cases and the old files; the generation stops when a file name is already taken.</source>
+        <translation>Keep the existing test cases and the old files; the generation stops when a file name is already taken.</translation>
     </message>
 </context>
 <context>

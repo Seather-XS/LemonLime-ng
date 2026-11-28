@@ -1649,6 +1649,33 @@ This cannot be undone.</source>
         <translation>一併匯出樣例資料（down/）</translation>
     </message>
     <message>
+        <location filename="../src/exportwidget.cpp" line="218"/>
+        <location filename="../src/exportwidget.cpp" line="376"/>
+        <source>Put the sample data in a folder with the same name as the zip</source>
+        <translation>將樣例資料放在與壓縮包同名的資料夾中</translation>
+    </message>
+    <message>
+        <location filename="../src/exportwidget.cpp" line="378"/>
+        <source>Checked: &lt;task&gt;.zip holds a &lt;task&gt;/ folder with the sample files inside. Unchecked: the sample files sit at the top level of the zip.</source>
+        <translation>勾選：&lt;task&gt;.zip 裡是一個 &lt;task&gt;/ 資料夾，樣例檔案都在裡面。不勾選：樣例檔案直接放在壓縮包最外層。</translation>
+    </message>
+    <message>
+        <location filename="../src/exportwidget.cpp" line="220"/>
+        <location filename="../src/exportwidget.cpp" line="380"/>
+        <source>Export the statement file(s)</source>
+        <translation>匯出題面檔案</translation>
+    </message>
+    <message>
+        <location filename="../src/exportwidget.cpp" line="382"/>
+        <source>Copies the statement files checked below next to the zips in dist/luogu/.</source>
+        <translation>把下面勾選的題面檔案複製到 dist/luogu/ 裡，和壓縮包放在一起。</translation>
+    </message>
+    <message>
+        <location filename="../src/exportwidget.cpp" line="1038"/>
+        <source>Open folder</source>
+        <translation>開啟資料夾</translation>
+    </message>
+    <message>
         <location filename="../src/exportwidget.cpp" line="211"/>
         <location filename="../src/exportwidget.cpp" line="252"/>
         <source>Adds one more level: the .zip contains a &lt;day&gt;/ folder holding everything.</source>
@@ -1762,7 +1789,7 @@ Export anyway?</source>
     <message>
         <location filename="../src/exportwidget.cpp" line="400"/>
         <source>Put everything inside an answers/ folder</source>
-        <translation>套一層 answers/ 目錄</translation>
+        <translation>壓縮檔內套 answers/ 目錄</translation>
     </message>
     <message>
         <location filename="../src/exportwidget.cpp" line="402"/>
@@ -1789,6 +1816,10 @@ Export anyway?</source>
         <location filename="../src/exportwidget.cpp" line="885"/>
         <source>Fill in a password for these regions, or untick them: %1</source>
         <translation>請給這些賽區填密碼，或者把勾去掉：%1</translation>
+    </message>
+    <message>
+        <source>Checked: everything sits under one answers/ folder inside the zip. Unchecked: the region folders (or the contestant folders) stay at the top level.</source>
+        <translation>勾選：壓縮檔裡所有內容都放在一個 answers/ 目錄下；不勾選：賽區目錄（或選手目錄）直接放在最外層。</translation>
     </message>
 </context>
 <context>
@@ -3447,6 +3478,10 @@ No: remove it from the contest only.</source>
         <source>Generate the test data with gen.cpp + sol.cpp in the generator folder...</source>
         <translation>用 generator 目錄裡的 gen.cpp + sol.cpp 產生測試資料……</translation>
     </message>
+    <message>
+        <source>LemonLime</source>
+        <translation type="unfinished">LemonLime</translation>
+    </message>
 </context>
 <context>
     <name>NewContestDialog</name>
@@ -3617,6 +3652,71 @@ No: remove it from the contest only.</source>
         <location filename="../src/core/packagebuilder.cpp" line="419"/>
         <source>Contestant Directory</source>
         <translation>選手目錄</translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1468"/>
+        <source>%1: no sample data in down/</source>
+        <translation>%1：down/ 裡沒有樣例資料</translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1559"/>
+        <source>%1: %2 is already used by another test point, skipped</source>
+        <translation>%1：%2 已被另一個測試點使用，已跳過</translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1623"/>
+        <source>%1: Luogu wants exactly one run of digits in a data file name, check %2</source>
+        <translation>%1：洛谷要求資料檔名裡只有一段連續數字，請檢查 %2</translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1488"/>
+        <source>%1: %2 sample file(s)</source>
+        <translation>%1：%2 個樣例檔案</translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1518"/>
+        <source>%1: input file %2 was not found in data/</source>
+        <translation>%1：在 data/ 中找不到輸入檔案 %2</translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1524"/>
+        <source>%1: output file %2 was not found in data/</source>
+        <translation>%1：在 data/ 中找不到輸出檔案 %2</translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1574"/>
+        <source>%1: no test data to export</source>
+        <translation>%1：沒有可匯出的測試資料</translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1581"/>
+        <source>%1: %2 test point(s)</source>
+        <translation>%1：%2 個測試點</translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1587"/>
+        <source>%1: check the special judge or interactor on Luogu by hand</source>
+        <translation>%1：特殊評測 / 互動題需要在洛谷上手動設定</translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1679"/>
+        <source>Cannot copy %1 to %2</source>
+        <translation>無法把 %1 複製到 %2</translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1685"/>
+        <source>Copied %1</source>
+        <translation>已複製 %1</translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1689"/>
+        <source>Done: %1 archive(s) in %2</source>
+        <translation>完成：%2 裡有 %1 個壓縮包</translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="649"/>
+        <source>Luogu Package</source>
+        <translation>洛谷打包</translation>
     </message>
     <message>
         <location filename="../src/core/packagebuilder.cpp" line="588"/>
@@ -3864,6 +3964,10 @@ No: remove it from the contest only.</source>
         <location filename="../src/core/subtaskdependencelib.h" line="37"/>
         <source>Lost</source>
         <translation>Lost</translation>
+    </message>
+    <message>
+        <source>Unsupported statement code font: %1</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -5323,6 +5427,18 @@ p, li { white-space: pre-wrap; }
         <source>Memory Limit Exceeded</source>
         <translation>超過空間限制</translation>
     </message>
+    <message>
+        <source>Cannot clear the temporary model output file.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cannot start the model solution: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cannot overwrite %1.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>DataWidget</name>
@@ -5773,11 +5889,6 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>
-        <source>Keep the existing test cases and the old files; the generation stops when a file name is already taken. Leave both unchecked to keep the test cases untouched.</source>
-        <translation>保留原有測試點與舊檔案；遇到重名檔案會停止生成。兩項都不勾選則不修改測試點。</translation>
-    </message>
-    <message>
-        <location filename="../src/datawidget.cpp"/>
         <source>Regenerate Selected (%1)</source>
         <translation>重新產生選取項（%1）</translation>
     </message>
@@ -5890,6 +6001,10 @@ p, li { white-space: pre-wrap; }
         <location filename="../src/datawidget.cpp"/>
         <source>A test point is kept only when the summed weight of the wrong solutions that behaved as required reaches this threshold; otherwise the set is removed and generated again.</source>
         <translation>只有該測試點裡按要求發揮的錯解權重之和達到這個閾值，產生的資料才會保留；否則這組資料會被刪掉並重新產生。</translation>
+    </message>
+    <message>
+        <source>Keep the existing test cases and the old files; the generation stops when a file name is already taken.</source>
+        <translation>保留已有測試點和舊檔案；生成時若檔名已被佔用會直接報錯停止。</translation>
     </message>
 </context>
 <context>
