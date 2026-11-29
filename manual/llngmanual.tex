@@ -1,0 +1,755 @@
+\documentclass[UTF-8]{ctexart}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{subfigure}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage[usenames,dvipsnames]{color}
+\usepackage{framed}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{verbatim}
+\hypersetup{
+	colorlinks=true,
+	linkcolor=black,
+	filecolor=black,
+	urlcolor=blue,
+	citecolor=black,
+}
+\usepackage{ulem}
+\usepackage[cache=false]{minted}
+\setminted{tabsize=4}
+\usepackage{geometry}
+\geometry{a4paper,centering,scale=0.8}
+\usepackage[format=hang,font=small,textfont=it]{caption}
+\usepackage[nottoc]{tocbibind}
+
+\definecolor{LightofNibel}{rgb}{0.6,0.85,0.95}
+\pagecolor{white}
+
+% ====== 字体设置 ======
+\usepackage{xeCJK}
+\setCJKfamilyfont{zhsong}[BoldFont={SimHei}]{SimSun}
+\setCJKfamilyfont{zhhei}{SimHei}
+\setCJKfamilyfont{zhkai}{KaiTi}
+\setCJKfamilyfont{zhfs}{FangSong}
+
+\setCJKmainfont[BoldFont={SimHei}]{SimSun}
+\setCJKsansfont{SimHei}
+\setCJKmonofont{FangSong}
+% ====== 字体设置结束 ======
+
+% ====== 页眉：楷体，无页眉线 ======
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\kaishu\leftmark}
+\fancyhead[R]{\kaishu\thepage}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\sectionmark}[1]{\markboth{\thesection\ #1}{}}
+% ====== 页眉设置结束 ======
+
+\title{\textbf{\huge LemonLime-ng 用户手册}}
+\author{\texttt{浮尘ii*, iotang, Coelacanthus}\\ \texttt{LemonLime-ng contributors}}
+%\date{}
+
+\begin{document}
+	\maketitle
+
+	\begin{center}
+	\includegraphics[scale=0.5]{pics/icon.png}
+	\end{center}
+	\newpage
+
+	\tableofcontents
+
+	\newpage
+
+	\section{历史}
+
+		\href{https://github.com/Project-LemonLime/Project_LemonLime}{LemonLime} 项目是 \href{https://github.com/Dust1404/Project_LemonPlus}{LemonPlus} 的二次开发。
+
+		~\\
+
+		2011 年，Jia Zhipeng 开发完成了 Lemon，一个开源的评测工具。
+
+		虽然我们并不知道他确切的动机，
+
+		——是想弥补 Linux 下没有评测工具的缺陷，还是想造出一个 Cena 的对手，
+
+		不管怎样，他的愿望达成了，Lemon 的历史也从此开始。
+
+		现在（2020 年）他已经是一名得克萨斯大学奥斯汀分校的 2 年级博士生了，祝他的学业生涯顺利。\newline
+
+		2018 年，在 浮尘ii* 的努力下，Lemon 进化为 LemonPlus。
+
+		LemonPlus 成功兼容了 Qt 5，
+
+		并且新增了适合新时代 OI 的功能，移除了一些不稳定的、过时的功能。
+
+		奈何 OI 残酷，岁月更迁，物是人非，浮尘ii* 在 2019 年退役了，
+
+		LemonPlus 的开发也相应地结束了。\newline
+
+		2019 年，iotang 开始魔改 Lemon。
+
+		起初，是想给 Lemon 增添一点用户体验——
+
+		添加更多的颜色、优化界面，以及修改令人崩溃的重测逻辑，
+
+		但是误打误撞地在 Github 上发现了 LemonPlus。
+
+		可怜的 iotang 当时还不会用 Pull Request，所以 LemonLime 诞生了。
+
+		LemonLime 继承了 LemonPlus 和 LemonMt（这个大概只有长郡人才会知道）的优点。\newline
+
+		放眼望去，Lemon 的历史就像是传火。
+
+		Lemon 开发要想继续，就必须要燃烧 Oier 的灵魂。
+
+		2020 年，随着政策巨变，iotang 也在退役的路上了。
+
+		虽然退役并不代表开发停止，但是开发 Lemon 的热情将再也不能体会到了。
+
+		也只能可惜 iotang 不够强了吧。\newline
+
+		2020 年，因为功能欠缺的 qmake，
+
+		Ceolacanthus 开始了把 LemonLime 从 QMake 迁移到 CMake 的路程。
+
+		又因为不想每次都编译，她开始改造 LemonLime 的 CI，
+
+		试图完成自动编译和打包。
+
+		2020 年底，她成功的让 LemonLime 兼容了 Qt6。
+
+		2021 年，Alphagocc 让 LemonLime 重新支持了多线程评测和新的比赛文件格式
+
+		当然，这一切都还没完成。\newline
+
+		本篇用户手册是仿照 LemonPlus 的用户手册进行编写的。\newline
+
+		LemonLime-ng 是 Project LemonLime 的一个分支，面向 gengen 风格的比赛：
+
+		在原有评测能力之上，补齐了赛区、题面与一键打包，并把比赛组织成“比赛 → 比赛日”的结构。
+
+		本手册在 Project LemonLime 用户手册的基础上改写，历史部分保留原文。
+
+	\newpage
+
+	\section{Lemon 与开源意志}
+
+		LemonLime 使用 \href{https://www.gnu.org/licenses/gpl-3.0.html}{GPLv3} 协议。也就是说，LemonLime 是自由软件。\newline
+
+		自由软件是什么？为什么 LemonLime 选择成为自由软件？
+
+		自由软件意味着使用者有运行、复制、发布、研究、修改和改进该软件的自由。
+
+		自由软件是权利问题，不是价格问题。
+
+		要理解这个概念，你应该考虑“free”是“言论自由（free speech）”中的“自由”，
+
+		而不是“免费啤酒（free beer）”中的“免费”。\newline
+
+		更精确地说，自由软件赋予软件使用者四项基本自由：
+
+		\begin{itemize}
+			\item 不论目的为何，有运行该软件的自由（自由之零）。
+			\item 有研究该软件如何工作以及按需改写该软件的自由（自由之一）。
+			\item 有重新发布拷贝的自由，这样你可以借此来敦亲睦邻（自由之二）。
+			\item 有向公众发布改进版软件的自由（自由之三），这样整个社群都可因此受惠。
+		\end{itemize}
+
+		不管是 Lemon，还是它的后继者 LemonPlus、LemonLime 和 LemonLime-ng，
+
+		都恪守着自由软件的意志。
+
+		这是 LemonPlus 和 LemonLime 诞生的保障，
+
+		也是 Lemon 不断延续自己的生命的保障。\newline
+
+		\begin{center}
+
+		Lemon，以及它的后继者们，拥抱开源。
+
+		我们希望，Lemon 可以为全世界的 OIer 带来福祉。
+
+		让我们一起，把 Lemon 变得更好。
+
+		\end{center}
+
+	\newpage
+
+	\section{版本与兼容性}
+
+		LemonLime-ng 需要 \textbf{Qt 6.8 或更高版本}，主要在 Windows + MinGW 上开发和验证。
+
+		其它平台的构建方式沿用上游的 CMake 工程，见 \texttt{BUILD.md}，但目前没有作为主要支持目标。
+
+		\begin{itemize}
+			\item 可以打开旧版 Lemon、LemonPlus、LemonLime 的比赛文件（二进制 \texttt{.cdf} 或 JSON）。
+			\item 打开旧布局的比赛日时，会自动把 \texttt{data/} 迁移为 \texttt{problem/}、\texttt{source/} 迁移为 \texttt{answers/}，并把旧的 \texttt{gen/} 改名为 \texttt{generator/}。
+			\item 打开比赛日时会自动检查并修复测试点路径、为 0 的时空限制、空白的答案后缀等配置；修复结果会写入日志和状态栏。
+			\item 本分支把比赛组织成“比赛（工程） \textrightarrow{} 比赛日”的两级结构：一个比赛文件（\texttt{.conf}）保存比赛标题和比赛日列表，每个比赛日有自己的 \texttt{.conf} 和目录。
+		\end{itemize}
+
+	\newpage
+
+	\section{安装}
+
+		\subsection{Windows 发行包}
+
+		如果提供了发行包，直接解压运行 \texttt{lemon.exe} 即可。
+
+		也可以从源码构建，得到与发行包相同的目录结构。
+
+		\subsection{从源码构建}
+
+		Windows 上需要 Qt 6.8+、MinGW 和 Ninja。仓库根目录的 \texttt{build.ps1} 默认使用：
+
+		\begin{itemize}
+			\item Qt：\texttt{D:\textbackslash Qt\textbackslash 6.8.3\textbackslash mingw\_64}
+			\item MinGW：\texttt{D:\textbackslash Qt\textbackslash Tools\textbackslash mingw1310\_64\textbackslash bin}
+			\item CMake：\texttt{C:\textbackslash mingw64\textbackslash bin\textbackslash cmake.exe}
+		\end{itemize}
+
+		路径不同时，用 \texttt{-QtDir}、\texttt{-ToolchainBin}、\texttt{-CmakeBin} 指定。
+
+		\begin{minted}[frame=single]{console}
+.\build.cmd              # 构建到 build\，产物为 build\lemon.exe
+.\build.cmd -NoLto       # 关闭 LTO，链接更快
+.\build.cmd -Package     # 同时打包带 Qt 运行库的 zip，输出到 dist\
+		\end{minted}
+
+		\texttt{build.cmd} 只是用 \texttt{-ExecutionPolicy Bypass} 调用 \texttt{build.ps1}。不想使用包装脚本时：
+
+		\begin{minted}[frame=single]{console}
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
+		\end{minted}
+
+		构建完成后直接运行 \texttt{build\textbackslash lemon.exe}。
+
+		\subsection{生成可直接分发的目录}
+
+		\begin{minted}[frame=single]{console}
+.\package.cmd -OutDir .\out
+		\end{minted}
+
+		它会在构建之后把 Qt 运行库、平台插件、图标插件、题面模板等部署到输出目录，并执行一次自检。
+
+		如果只想就地部署到 \texttt{build\textbackslash}，直接运行 \texttt{.\\package.cmd}。
+
+		\subsection{题面的额外依赖}
+
+		题面编辑器使用 \texttt{pandoc} 和 \texttt{xelatex} 编译 PDF。请把二者加入 \texttt{PATH}，否则只能编辑 Markdown，无法生成 PDF。
+
+	\newpage
+
+	\section{设置}
+
+		在“工具 \textrightarrow{} 设置”中打开设置对话框。第一次运行时若没有配置任何编译器，程序会先弹出添加编译器向导。
+
+		\subsection{常规}
+
+		\begin{center}
+		\includegraphics[width=0.62\linewidth]{pics/generalsettings.png}
+		\end{center}
+
+		\begin{description}
+			\item[默认分值] 新建测试点时使用的默认满分。
+			\item[默认时间限制] 新建测试点时使用的默认时间限制，单位 ms。
+			\item[默认空间限制] 新建测试点时使用的默认空间限制，单位 MiB。
+			\item[默认额外时间比率] 判定超时前额外放宽的比例，默认 0.1。机器波动较大时可以适当调高。
+			\item[编译时间限制] 允许编译器运行的最长时间。
+			\item[校验器时间限制] 允许自定义校验器运行的最长时间。
+			\item[最大评测线程数] 同时评测的选手/题目数量。默认 1；机器性能足够时可以调高。
+			\item[源程序大小限制] 超过该大小的源程序不会被编译。默认 100 KiB，对应 CCF 规定。
+			\item[最大重测次数] 运行时间接近时间限制时允许的重测次数。
+			\item[对拍组数上限] 数据生成时，某个测试点因错解强度不足而重新生成的次数上限；0 表示不限，最大 127。
+			\item[输入/输出文件扩展名] 自动添加试题时搜索文件的扩展名，多个用 \texttt{;} 分隔。
+			\item[语言] 界面语言。
+			\item[要求返回 0] 对应 CCF“程序必须正常结束且 \texttt{main()} 返回 0”的要求。关闭后只看输出。
+			\item[测试后删除日志] 评测结束后清理 AppData 中的临时日志。
+		\end{description}
+
+		\subsection{编译器}
+
+		\begin{center}
+		\includegraphics[width=0.62\linewidth]{pics/compilersettings.png}
+		\end{center}
+
+		右侧的加号打开添加编译器向导，减号删除当前编译器，上下箭头调整优先级。优先级会决定多种源程序同时存在时先尝试哪种编译器、先尝试哪个后缀。
+
+		在列表中选中编译器后，可以修改显示名称和源程序扩展名。
+
+		\subsubsection{高级选项}
+
+		\begin{center}
+		\includegraphics[width=0.62\linewidth]{pics/advancedcompiler.png}
+		\end{center}
+
+		\begin{description}
+			\item[编译器类型] 传统型（生成可执行文件）、解释型（生成字节码）或解释型（直接运行源码）。
+			\item[位置] 编译器、解释器、中间字节码扩展名。只有需要的类型才会启用对应输入框。
+			\item[时间/内存限制比率] 针对该语言整体放宽时间或空间限制；也可以直接取消内存限制。
+			\item[配置] 同一编译器可以保存多套参数。试题里按配置名选择，\texttt{disable} 表示该编译器不参与这道题。
+			\item[编译器参数/解释器参数] 传给编译器的参数，使用 \texttt{\%s} 表示不带扩展名的源文件、\texttt{\%s.*} 表示带扩展名的源文件。
+			\item[解释器视为 Watcher] 解释型语言的特殊运行方式。
+			\item[违规检测规则] 按编译器保存的规则列表，可增删或恢复默认。规则在比赛日设置里决定是否启用。
+			\item[环境变量] 编译和运行时附加的环境变量，常用于补充动态库搜索路径。
+		\end{description}
+
+		向导内置了 gcc、g++、fpc、Java、Python 等常用预设，也可以手动填写路径和参数。
+
+	\newpage
+
+	\section{比赛与比赛日}
+
+		启动时会显示欢迎对话框，可以打开已有比赛或新建比赛。
+
+		\begin{center}
+		\includegraphics[width=0.52\linewidth]{pics/welcome.png}
+		\end{center}
+
+		新建比赛需要填写比赛标题、保存文件名和比赛目录。确定后会创建比赛工程文件，并立即让你选择或新建一个比赛日。
+
+		\begin{center}
+		\includegraphics[width=0.52\linewidth]{pics/daydialog.png}
+		\end{center}
+
+		比赛日对话框的“打开”页选择已有比赛日，“新建”页填写比赛日标题和目录名。删除比赛日会连同其目录一起删除。
+
+		\subsection{目录结构}
+
+		一个比赛日目录的典型结构如下：
+
+		\begin{minted}[frame=single]{text}
+<比赛日>/
+  <比赛日>.conf
+  problem/<题>/{data,down,graders,generator}
+  answers/<赛区>/<选手>/
+  import/
+  statement/
+  dist/{export,luogu,reports}
+		\end{minted}
+
+		\begin{itemize}
+			\item \texttt{problem/<题>/data/}：测试输入、答案和子任务子目录。
+			\item \texttt{problem/<题>/down/}：样例数据。
+			\item \texttt{problem/<题>/graders/}：校验器、交互库和 grader。
+			\item \texttt{problem/<题>/generator/}：\texttt{gen.cpp}、\texttt{sol.cpp}、错解和生成配置。
+			\item \texttt{answers/}：选手提交。启用赛区时为 \texttt{answers/<赛区>/<选手>/}，否则为 \texttt{answers/<选手>/}。
+			\item \texttt{import/}：旧版 Lemon 数据布局，可用“从 import/ 添加试题”导入。
+			\item \texttt{statement/}：题面 Markdown 和导出的 PDF。
+			\item \texttt{dist/}：成绩、统计和打包结果。
+		\end{itemize}
+
+		打开旧比赛日时，程序会自动迁移旧布局并修复失效的文件路径。也可以手动执行：
+
+		\begin{minted}[frame=single]{console}
+lemon.exe --repair-day <比赛日.conf>
+		\end{minted}
+
+		\subsection{比赛日设置}
+
+		在“工具 \textrightarrow{} 比赛日设置”中配置赛区、违规检测和选手文件夹命名。
+
+		\begin{center}
+		\includegraphics[width=0.62\linewidth]{pics/contestsettings.png}
+		\end{center}
+
+		\begin{description}
+			\item[启用赛区] 选手目录改为 \texttt{answers/<赛区>/<选手>/}。成绩表、统计和导出都会带上赛区。
+			\item[启用违规检测] 对选手源码做关键字检查。具体规则按编译器在“设置 \textrightarrow{} 编译器 \textrightarrow{} 高级选项”里维护；命中的选手该题按违规处理。
+			\item[选手文件夹命名限制] 要求选手目录名符合指定模式。可用参数：\texttt{<section>}（赛区名）、\texttt{<number>}（数字）、\texttt{<char>}（字母）。
+		\end{description}
+
+	\newpage
+
+	\section{试题}
+
+		“试题”选项卡左侧是试题和测试点树，右侧是详情。
+
+		\begin{center}
+		\includegraphics[width=0.98\linewidth]{pics/tasks.png}
+		\end{center}
+
+		\subsection{试题设置}
+
+		\begin{description}
+			\item[试题标题] 显示在树、成绩表和统计里的名称。
+			\item[试题类型] 传统题、提交答案题或交互题。
+			\item[源文件名称] 选手源程序的名称（不含扩展名），也是默认的子目录名。
+			\item[在子文件夹寻找] 勾选时到 \texttt{answers/.../<源文件名称>/} 里找源程序；否则直接在选手目录里找。
+			\item[输入/输出文件名] 非标准输入输出时使用的文件名。
+			\item[定向到标准输入/输出] 勾选后程序从标准输入读、向标准输出写。
+			\item[比较模式] 逐行比较（可忽略多余空格和制表符）或自定义校验器（testlib）。
+			\item[校验器路径] 只接受 \texttt{.cpp}，并且必须包含 \texttt{testlib.h}。校验器在评测前编译一次。
+			\item[编译器设置] 为每道题选择每种编译器使用的配置；\texttt{disable} 表示禁用该编译器。
+			\item[提交文件后缀] 仅提交答案题可见，选手答案文件与测试点输入文件按“去扩展名后的文件名”配对。
+			\item[交互题] 需要设置交互库路径、交互库名称和接口实现（grader）路径，只支持 NOI 风格的 C++ 交互。
+		\end{description}
+
+		\subsection{自定义校验器}
+
+		校验器从 \texttt{problem/<题>/graders/} 读取，必须是包含 \texttt{testlib.h} 的 C++ 源文件。最小示例如下：
+
+		\begin{minted}[frame=single]{C++}
+#include "testlib.h"
+
+int main(int argc, char **argv) {
+    registerLemonChecker(argc, argv);
+    int got = ouf.readInt();
+    int expected = ans.readInt();
+    if (got != expected)
+        quitf(_wa, "expected %d, found %d", expected, got);
+    quitf(_ok, "ok");
+}
+		\end{minted}
+
+		仓库的 \texttt{assets/testlib.h} 已针对 Lemon 系列评测器做了适配。需要部分分时使用 \texttt{quitp}。
+
+		\subsection{添加试题}
+
+		在左侧空白处右键可以“添加新试题”，在试题上右键可以删除当前试题、添加测试点，或打开高级测试点调整器。
+
+		“控制”菜单里还提供两种自动登记方式：
+
+		\begin{itemize}
+			\item \textbf{从 import/ 添加试题}：读取旧版 Lemon 布局 \texttt{import/<题>/*.in} 和 \texttt{*.out}，按常规扩展名设置配对。
+			\item \textbf{从 problem/ 添加试题}：扫描 \texttt{problem/<题>/data/}（只看这一层），把还没登记的试题和测试点加进来；\texttt{graders/<题>.h} 与 \texttt{<题>\_grader.cpp} 会被识别成交互题。
+		\end{itemize}
+
+		新试题会弹出与手动添加相同的对话框，可以设置满分、时间/空间限制、试题类型、校验器和交互参数；已经存在的试题只补充新出现的测试点，沿用原有设置。
+
+	\newpage
+
+	\section{测试点}
+
+		在左侧展开试题，选中“测试点 \#n”即可编辑。
+
+		\begin{center}
+		\includegraphics[width=0.98\linewidth]{pics/testcase.png}
+		\end{center}
+
+		\subsection{输入输出文件}
+
+		一个测试点可以包含多组输入/输出文件。表格中直接双击可以修改文件名，选中后按 \texttt{Delete} 删除。
+
+		输入/输出路径相对于比赛日目录，通常写成 \texttt{problem/<题>/data/...}。
+
+		\subsection{分值与限制}
+
+		每个测试点可以单独设置满分、时间限制和空间限制。时间或空间限制留 0 时，打开比赛日会自动补成题目默认值。
+
+		一个测试点有多组数据时，该测试点得分取这组数据中最低的得分。
+
+		\subsection{子任务依赖}
+
+		在“子任务依赖”里填写前置测试点编号，多个用英文逗号分隔。被依赖的测试点不是正确答案（包括部分分）时，该测试点会被跳过。
+
+		清空依赖需要点击右侧“清空”按钮。
+
+		\subsection{批量添加测试点}
+
+		在试题上右键选择“添加多组测试点…”会打开向导：
+
+		\begin{enumerate}
+			\item 设置每个测试点的分值、时间限制和空间限制。
+			\item 用正则表达式描述输入/输出文件名。用 \texttt{<1>}、\texttt{<2>} 等引用参数；勾选某个参数表示按它分组到同一个测试点。
+			\item 预览结果并完成。
+		\end{enumerate}
+
+		\subsection{高级测试点调整器}
+
+		右键试题选择“高级测试点调整器”，可以批量新增/删除测试点、新增数据、上移/下移、合并、拆分。合并后的分数是被合并测试点之和，其它限制继承第一个测试点；拆分会把分数均分。改变测试点数量的操作会清空所有子任务依赖，使用前请确认。
+
+	\newpage
+
+	\section{数据生成}
+
+		“数据”选项卡用 \texttt{gen.cpp} 和 \texttt{sol.cpp} 生成测试数据。
+
+		\begin{center}
+		\includegraphics[width=0.98\linewidth]{pics/data.png}
+		\end{center}
+
+		\subsection{准备文件}
+
+		把以下文件放进 \texttt{problem/<题>/generator/}：
+
+		\begin{itemize}
+			\item \texttt{gen.cpp}：数据生成器。LemonLime 以 \texttt{gen <sub\_id> <test\_id> <attempt>} 运行它，把标准输出作为一组输入。
+			\item \texttt{sol.cpp}：标程。默认按题目的时间和空间限制运行，把标准输出作为答案。
+			\item \texttt{wrong\_1.cpp}、\texttt{wrong\_2.cpp}…：错解，用于对拍。
+		\end{itemize}
+
+		新建题目时会自动放入模板。\texttt{gen.cpp} 推荐从 \texttt{argv} 读取参数：
+
+		\begin{minted}[frame=single]{C++}
+int main(int argc, char **argv) {
+    int sub_id  = argc > 1 ? atoi(argv[1]) : 0;   // -1 表示样例
+    int test_id = argc > 2 ? atoi(argv[2]) : 1;
+    int attempt = argc > 3 ? atoi(argv[3]) : 0;   // 对拍重试序号
+    // 把这一组输入写到 stdout
+    printf("%d\n", ...);
+    return 0;
+}
+		\end{minted}
+
+		\subsection{生成选项}
+
+		\begin{description}
+			\item[测试点数量] 不启用子任务时生成的测试点个数。
+			\item[样例数量] 样例个数。样例用 \texttt{sub\_id = -1} 生成，输入和答案放进 \texttt{down/}。
+			\item[文件名前缀] 支持 \texttt{<name>}（题目文件名）、\texttt{<subid>}（子任务编号）、\texttt{<testid>}（测试点编号）。
+			\item[样例文件名前缀] 留空时沿用文件名前缀。
+			\item[按子任务配置 / 按子任务命名] 每个子任务一个测试点；启用命名后 \texttt{<subid>} 和 \texttt{<testid>} 的含义按子任务计算。
+			\item[测试点分布] 例如 \texttt{5,5,5,10}，用英文逗号分隔。
+			\item[输入/输出/样例输出后缀] 默认分别为 \texttt{in}、\texttt{ans}、\texttt{ans}。
+			\item[不需要输入文件 / 不需要输出文件] 生成空文件，不运行 \texttt{gen.cpp} 或 \texttt{sol.cpp}。
+			\item[不检测 TLE/MLE] 标程不受题目时空限制，运行时错误仍会中止生成。
+			\item[覆盖原有测试点设置 / 追加测试点] 覆盖模式只替换同名文件，其它文件保留；追加模式保留旧文件，遇到同名文件直接报错。
+		\end{description}
+
+		点击“生成数据”会编译并运行生成器和标程，写出 \texttt{data/} 与 \texttt{down/}，自动配置测试点并刷新状态。生成过程中按钮会变成“终止生成”。
+
+		选中若干测试点后，按钮会变成“重新生成选中项”，只重跑这些测试点。生成结束可以“清除无效文件”删除后缀匹配但已不再使用的文件，或“添加到测试”把 \texttt{sol.cpp} 复制到系统选手目录参与评测。
+
+		\subsection{错解对拍}
+
+		“错解对拍”一栏一行一个错解，程序文件是 \texttt{generator/wrong\_<n>.cpp}。
+
+		\begin{itemize}
+			\item 每个错解有独立权重（1--100）和“设定要求”，可以逐测试点勾选允许的结果（答案正确、答案错误、运行时错误、超过时间限制、超过空间限制）。全勾表示不限。
+			\item 一个测试点的“强度”是计入权重之和；达到“通过阈值”才会保留这组数据。
+			\item 不达标时不会标异常，而是删除这组数据，让生成器带新的 \texttt{attempt} 重试；重试次数由常规设置里的“对拍组数上限”控制，0 表示不限。
+			\item 达到上限仍不达标时，该测试点标为“状态异常”，本次生成失败，日志和弹窗会列出详情。
+			\item 对拍只对带输入和答案文件、且能正常运行的传统题生效。
+		\end{itemize}
+
+	\newpage
+
+	\section{题面}
+
+		“题面”选项卡用 Markdown 编写比赛题面，并调用 pandoc + xelatex 生成 PDF。
+
+		\begin{center}
+		\includegraphics[width=0.98\linewidth]{pics/statement.png}
+		\end{center}
+
+		\subsection{模板与 PDF 文件名}
+
+		模板下拉框目前提供 \texttt{ccpc} 和 \texttt{noi} 两种。PDF 文件名支持占位符：
+
+		\begin{itemize}
+			\item \texttt{<day>}：比赛日文件名；
+			\item \texttt{<title-day>}：比赛日标题；
+			\item \texttt{<title>}：比赛标题。
+		\end{itemize}
+
+		第一次打开时默认填 \texttt{<day>}。清空后保持为空，此时导出为 \texttt{statement.pdf}。
+
+		\subsection{内容结构}
+
+		左侧树分为：
+
+		\begin{itemize}
+			\item \textbf{基础信息}：标题、副标题、比赛日、日期、代码字体（Consolas 或 Fira Mono）以及是否在页眉显示副标题。
+			\item \textbf{区段}：题目总览表、提交源程序文件名、编译选项、注意事项。每个区段是一段 Markdown。
+			\item \textbf{试题}：每道题的标题、英文名、ccpc 模板的输入/输出/时间/内存信息，以及题面正文。
+		\end{itemize}
+
+		\texttt{ccpc} 模板会在试题标题下输出“输入文件 / 输出文件 / 时间限制 / 内存限制”四栏；留空的项不会输出。新建试题默认填入 \texttt{Standard Input / Standard Output / 1000 ms / 512 MiB}。
+
+		\subsection{导出与预览}
+
+		点击“导出并打开 PDF”会先保存 Markdown，再调用 pandoc 和 xelatex 编译，完成后打开 PDF。文件写到 \texttt{statement/} 下，构建日志显示在底部。
+
+		右侧预览按预览窗宽度和屏幕像素比渲染；拖动窗口或分隔条会自动重排。预览不提供缩放控件，页面宽度就是预览窗宽度。
+
+		如果编译失败，先确认 \texttt{pandoc} 和 \texttt{xelatex} 都在 \texttt{PATH} 中。
+
+	\newpage
+
+	\section{评测}
+
+		切换到“选手”选项卡查看选手和成绩。
+
+		\begin{center}
+		\includegraphics[width=0.98\linewidth]{pics/contestants.png}
+		\end{center}
+
+		\subsection{选手列表}
+
+		\begin{itemize}
+			\item “刷新”根据 \texttt{answers/} 目录增删选手。
+			\item “测试全部”测试所有选手的所有题目。
+			\item “测试未测试”只测试还没有评测结果的记录。
+			\item “测试选中”测试当前选中的记录；选中选手的排名/名称/总分等列时，会测试该选手的所有题目。
+			\item “整理文件”按题目设置把选手文件移入或移出子文件夹，并删除大部分无用文件。使用前建议备份。
+			\item 选中记录后按 \texttt{Delete} 可以删除选手。
+			\item 点击表头可以排序；双击选手打开详情。
+		\end{itemize}
+
+		“控制”菜单还提供“测试未测试”“测试无源程序”“测试编译失败”等批量操作。
+
+		\subsection{评测详情}
+
+		\begin{center}
+		\includegraphics[width=0.72\linewidth]{pics/detail.png}
+		\end{center}
+
+		详情对话框按题目列出编译状态、每个测试点的输入、结果、用时、内存和得分。点击“重新测试”可以只重测某道题。
+
+		\subsection{评测进度}
+
+		\begin{center}
+		\includegraphics[width=0.62\linewidth]{pics/judging.png}
+		\end{center}
+
+		评测对话框实时显示日志、进度和当前时间限制。“跳过这一题”会跳过当前题目的剩余数据，“停止测试”会结束本次评测。
+
+		评测过程中会执行 Subtask Skip：某个测试点已经确定得 0 分时，跳过它的剩余数据。
+
+		\subsection{多线程评测}
+
+		在“设置 \textrightarrow{} 常规”中调整“最大评测线程数”。默认单线程；机器性能足够时可以调高，但线程数过高可能影响计时稳定性。
+
+		\subsection{CCF 规范相关}
+
+		\begin{itemize}
+			\item “要求返回 0”开启时，程序非 0 退出码判为运行时错误；解释型语言看解释器退出码。Python 未捕获异常、\texttt{sys.exit(1)} 都会判运行时错误。
+			\item “源程序大小限制”默认 100 KiB，超过的文件不会被编译。
+			\item 同一题提交多个源程序时，按编译器列表顺序和扩展名声明顺序选择第一个可用的。
+			\item 违规检测按编译器配置规则，启用后对源码检查；注释和字符串会先被屏蔽。命中规则的选手该题按违规处理。
+		\end{itemize}
+
+		\subsection{导出成绩}
+
+		“控制 \textrightarrow{} 导出成绩”把完整成绩导出为 HTML，固定写到 \texttt{dist/reports/result.html}。启用赛区时，还会为每个赛区生成 \texttt{result-<赛区>.html}。完成后的提示框可以直接打开文件或所在目录。
+
+	\newpage
+
+	\section{统计}
+
+		点击“统计”选项卡查看整场比赛的统计。
+
+		\begin{center}
+		\includegraphics[width=0.98\linewidth]{pics/statistics.png}
+		\end{center}
+
+		“总览”部分包含：
+
+		\begin{itemize}
+			\item 每个分数段的人数、占比、前缀和与后缀和；
+			\item 平均分、标准差和区分度。
+		\end{itemize}
+
+		“题目”部分为每道题单独统计：
+
+		\begin{itemize}
+			\item 分数分布、平均分、标准差、区分度和提交人数；
+			\item 每个测试点的通过情况与平均分。
+		\end{itemize}
+
+		启用赛区时，统计会按赛区拆分。
+
+		使用“控制 \textrightarrow{} 导出统计信息”可以把当前统计导出为 HTML，固定写到 \texttt{dist/reports/}；启用赛区时每个赛区各一份。内容和界面一致。
+
+	\newpage
+
+	\section{导出}
+
+		“导出”选项卡把比赛日打包成 zip。
+
+		\begin{center}
+		\includegraphics[width=0.98\linewidth]{pics/export.png}
+		\end{center}
+
+		\subsection{包类型}
+
+		\begin{description}
+			\item[选手目录] 打包选手目录和题面文件，用于下发给选手。
+			\item[测试数据] 打包各题测试数据，可按题分目录，保留 \texttt{data/}、\texttt{graders/}、\texttt{down/} 结构。
+			\item[选手代码] 打包 \texttt{answers/}，用于赛后回收代码；启用赛区时可按赛区分别打包并设置密码。
+			\item[洛谷打包] 按洛谷格式导出每道题的样例包 \texttt{<题>.zip} 和数据包 \texttt{<题>\_data.zip}，输出到 \texttt{dist/luogu/}。
+		\end{description}
+
+		\subsection{常用选项}
+
+		\begin{itemize}
+			\item 把内容再套一层与比赛日文件同名的目录；
+			\item 外层 zip 只放一个内层 zip；
+			\item 把内容放进 \texttt{answers/} 目录；
+			\item 每道题单独一个目录、保留原始目录结构；
+			\item 附带样例数据（\texttt{down/}）；
+			\item 勾选 \texttt{statement/} 下的题面文件一起打包；
+			\item 使用密码加密（WinZip AES-256）；启用赛区时每个赛区可以单独设置密码。
+		\end{itemize}
+
+		点击“刷新”可以预览包内文件；点击“导出 .zip”开始打包。普通包输出到 \texttt{dist/export/}，洛谷包输出到 \texttt{dist/luogu/}。完成后可以直接打开文件或所在目录。
+
+		洛谷数据包不带目录和无关文件，每个测试点生成一份 \texttt{config.yml}，写入 \texttt{timeLimit}（ms）、\texttt{memoryLimit}（KiB）和 \texttt{score}。特殊评测/交互题的 \texttt{graders/} 不会打进数据包，需要在洛谷上手动配置。
+
+	\newpage
+
+	\section{命令行}
+
+		除了图形界面，\texttt{lemon.exe} 还提供几个维护命令：
+
+		\begin{minted}[frame=single]{console}
+lemon.exe --repair-day <比赛日.conf>
+lemon.exe --judge-day <比赛日.conf> [--contestant <选手>] [--task <试题标题>] [--rules]
+lemon.exe --export-reports <比赛日.conf>
+lemon.exe --self-test
+		\end{minted}
+
+		\begin{itemize}
+			\item \texttt{--repair-day} 原地修复比赛日配置，可重复执行。
+			\item \texttt{--judge-day} 在命令行评测，默认忽略违规规则；加上 \texttt{--rules} 启用规则。
+			\item \texttt{--export-reports} 直接导出成绩和统计到 \texttt{dist/reports/}。
+			\item \texttt{--self-test} 检查部署是否完整（平台插件、图标、题面模板、翻译、主窗口）。
+		\end{itemize}
+
+	\newpage
+
+	\section{常见问题}
+
+		\subsection{启动时报缺少 Qt 平台插件}
+
+		说明 \texttt{lemon.exe} 旁边缺少 Qt 运行库。用 \texttt{package.cmd} 生成完整目录，或把 Qt 的 \texttt{platforms/} 等插件目录部署到可执行文件旁边。
+
+		\subsection{提示没有编译器}
+
+		到“设置 \textrightarrow{} 编译器”添加 g++/gcc 等编译器，确认路径正确，并在题目里为它选择配置。
+
+		\subsection{题面导不出 PDF}
+
+		确认 \texttt{pandoc} 和 \texttt{xelatex} 已安装且在 \texttt{PATH} 中，然后查看题面底部的构建日志。
+
+		\subsection{找不到选手源程序}
+
+		检查“在子文件夹寻找”是否与磁盘结构一致：勾选时源程序应在 \texttt{answers/.../<源文件名称>/} 下；启用赛区时还要检查 \texttt{<赛区>/} 这一级。
+
+		\subsection{评测结果全是 0 或直接判运行时错误}
+
+		检查“要求返回 0”是否符合预期，以及程序是否有非 0 退出码。Python 的未捕获异常、Java 的未捕获异常也会被判运行时错误。
+
+		\subsection{旧比赛打开后路径失效}
+
+		程序会在打开时自动修复；如果仍有问题，运行 \texttt{lemon.exe --repair-day <比赛日.conf>}，并查看日志里的“Unresolved configuration item”。
+
+		\subsection{需要更大的栈空间}
+
+		Windows 下可以在编译参数里加 \texttt{-Wl,--stack=2147483647}，获得约 2 GiB 栈空间。Linux 下栈空间通常与题目内存限制一致。
+
+		\subsection{多线程评测不稳定}
+
+		把“最大评测线程数”调回 1，或适当提高默认额外时间比率。
+
+	\newpage
+
+\end{document}

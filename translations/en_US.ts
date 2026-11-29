@@ -2274,8 +2274,8 @@ Depends: </source>
     </message>
     <message>
         <location filename="../src/forms/generalsettings.ui" line="813"/>
-        <source>Delete AppData logs after judging contestant code</source>
-        <translation>Delete AppData logs after judging contestant code</translation>
+        <source>Delete logs after judging</source>
+        <translation>Delete logs after judging</translation>
     </message>
     <message>
         <location filename="../src/forms/generalsettings.ui" line="790"/>

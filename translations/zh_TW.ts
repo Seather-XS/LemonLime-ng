@@ -2297,8 +2297,8 @@ Depends: </source>
     </message>
     <message>
         <location filename="../src/forms/generalsettings.ui" line="813"/>
-        <source>Delete AppData logs after judging contestant code</source>
-        <translation>測試選手程式碼後自動刪除 AppData 日誌</translation>
+        <source>Delete logs after judging</source>
+        <translation>測試後刪除日誌</translation>
     </message>
     <message>
         <location filename="../src/forms/generalsettings.ui" line="790"/>

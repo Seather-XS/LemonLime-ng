@@ -871,7 +871,7 @@
       </font>
      </property>
      <property name="text">
-      <string>Delete AppData logs after judging contestant code</string>
+      <string>Delete logs after judging</string>
      </property>
     </widget>
    </item>
