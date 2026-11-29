@@ -1433,6 +1433,16 @@ This cannot be undone.</translation>
         <translation></translation>
     </message>
     <message>
+        <location filename="../src/component/exportutil/exportutil.cpp" line="964"/>
+        <source>Open file</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/component/exportutil/exportutil.cpp" line="966"/>
+        <source>Open containing folder</source>
+        <translation></translation>
+    </message>
+    <message>
         <location filename="../src/component/exportutil/exportutil.cpp" line="834"/>
         <location filename="../src/component/exportutil/exportutil.cpp" line="927"/>
         <location filename="../src/component/exportutil/exportutil.cpp" line="977"/>
@@ -4558,6 +4568,16 @@ p, li { white-space: pre-wrap; }
         <translation></translation>
     </message>
     <message>
+        <location filename="../src/statisticsbrowser.cpp" line="521"/>
+        <source>Open file</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/statisticsbrowser.cpp" line="523"/>
+        <source>Open containing folder</source>
+        <translation></translation>
+    </message>
+    <message>
         <location filename="../src/statisticsbrowser.cpp" line="529"/>
         <source>Export is done</source>
         <translation></translation>
@@ -5158,11 +5178,6 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location filename="../src/core/datagenerator.cpp"/>
-        <source>Removed %1 old file(s) from data/ and down/.</source>
-        <translation>Removed %1 old file(s) from data/ and down/.</translation>
-    </message>
-    <message>
-        <location filename="../src/core/datagenerator.cpp"/>
         <source>Generating %1 (subtask %2, test %3) ...</source>
         <translation>Generating %1 (subtask %2, test %3) ...</translation>
     </message>
@@ -5308,8 +5323,8 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location filename="../src/core/datagenerator.cpp"/>
-        <source>%1 file(s) already exist in data/ or down/ (%2). Turn on "Overwrite the existing test cases" to remove them, or change the file name prefix.</source>
-        <translation>%1 file(s) already exist in data/ or down/ (%2). Turn on "Overwrite the existing test cases" to remove them, or change the file name prefix.</translation>
+        <source>%1 file(s) already exist in data/ or down/ (%2). Turn on "Overwrite the existing test cases" to replace them, or change the file name prefix.</source>
+        <translation>%1 file(s) already exist in data/ or down/ (%2). Turn on "Overwrite the existing test cases" to replace them, or change the file name prefix.</translation>
     </message>
     <message>
         <location filename="../src/core/datagenerator.cpp"/>
@@ -5848,8 +5863,8 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>
-        <source>Replace the test cases of this task with the generated ones, and clear the old input/output files in data/ and down/ first.</source>
-        <translation>Replace the test cases of this task with the generated ones, and clear the old input/output files in data/ and down/ first.</translation>
+        <source>Replace the test cases of this task with the generated ones. A file with the same name is overwritten; the other files in data/ and down/ are kept.</source>
+        <translation>Replace the test cases of this task with the generated ones. A file with the same name is overwritten; the other files in data/ and down/ are kept.</translation>
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>
@@ -5969,6 +5984,36 @@ p, li { white-space: pre-wrap; }
     <message>
         <source>Keep the existing test cases and the old files; the generation stops when a file name is already taken.</source>
         <translation>Keep the existing test cases and the old files; the generation stops when a file name is already taken.</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Clear Invalid Files</source>
+        <translation>Clear Invalid Files</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Delete the files in data/ and down/ that have the configured suffixes but are used by neither the test cases nor the current plan.</source>
+        <translation>Delete the files in data/ and down/ that have the configured suffixes but are used by neither the test cases nor the current plan.</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>No file in data/ or down/ is left out of the test cases.</source>
+        <translation>No file in data/ or down/ is left out of the test cases.</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>%1 file(s) in data/ and down/ are not used by the test cases. Delete them?</source>
+        <translation>%1 file(s) in data/ and down/ are not used by the test cases. Delete them?</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Deleted %1 invalid file(s).</source>
+        <translation>Deleted %1 invalid file(s).</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>%1 file(s) could not be deleted. Remove them from data/ or down/ manually:</source>
+        <translation>%1 file(s) could not be deleted. Remove them from data/ or down/ manually:</translation>
     </message>
 </context>
 <context>

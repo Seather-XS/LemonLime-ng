@@ -1448,6 +1448,16 @@ This cannot be undone.</source>
         <translation>選手：%1</translation>
     </message>
     <message>
+        <location filename="../src/component/exportutil/exportutil.cpp" line="964"/>
+        <source>Open file</source>
+        <translation>開啟檔案</translation>
+    </message>
+    <message>
+        <location filename="../src/component/exportutil/exportutil.cpp" line="966"/>
+        <source>Open containing folder</source>
+        <translation>開啟所在位置</translation>
+    </message>
+    <message>
         <location filename="../src/component/exportutil/exportutil.cpp" line="834"/>
         <location filename="../src/component/exportutil/exportutil.cpp" line="927"/>
         <location filename="../src/component/exportutil/exportutil.cpp" line="977"/>
@@ -4591,6 +4601,16 @@ p, li { white-space: pre-wrap; }
         <translation>無法開啟 %1</translation>
     </message>
     <message>
+        <location filename="../src/statisticsbrowser.cpp" line="521"/>
+        <source>Open file</source>
+        <translation>開啟檔案</translation>
+    </message>
+    <message>
+        <location filename="../src/statisticsbrowser.cpp" line="523"/>
+        <source>Open containing folder</source>
+        <translation>開啟所在位置</translation>
+    </message>
+    <message>
         <location filename="../src/statisticsbrowser.cpp" line="529"/>
         <source>Export is done</source>
         <translation>匯出完成</translation>
@@ -5194,11 +5214,6 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location filename="../src/core/datagenerator.cpp"/>
-        <source>Removed %1 old file(s) from data/ and down/.</source>
-        <translation>已清掉 data/ 與 down/ 裡的 %1 個舊檔案。</translation>
-    </message>
-    <message>
-        <location filename="../src/core/datagenerator.cpp"/>
         <source>Generating %1 (subtask %2, test %3) ...</source>
         <translation>正在產生 %1（子任務 %2，測試點 %3）……</translation>
     </message>
@@ -5344,8 +5359,8 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location filename="../src/core/datagenerator.cpp"/>
-        <source>%1 file(s) already exist in data/ or down/ (%2). Turn on "Overwrite the existing test cases" to remove them, or change the file name prefix.</source>
-        <translation>data/ 或 down/ 裡已有 %1 個同名檔案（%2）。勾選「覆蓋原有測試點設定」可以清掉它們，或者修改檔名前綴。</translation>
+        <source>%1 file(s) already exist in data/ or down/ (%2). Turn on "Overwrite the existing test cases" to replace them, or change the file name prefix.</source>
+        <translation>data/ 或 down/ 裡已有 %1 個同名檔案（%2）。勾選「覆蓋原有測試點設定」可以覆蓋它們，或者修改檔名前綴。</translation>
     </message>
     <message>
         <location filename="../src/core/datagenerator.cpp"/>
@@ -5884,8 +5899,8 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>
-        <source>Replace the test cases of this task with the generated ones, and clear the old files in data/ and down/ first.</source>
-        <translation>以生成結果取代這道題原有的測試點，並先清掉 data/ 與 down/ 裡的舊檔案。</translation>
+        <source>Replace the test cases of this task with the generated ones. A file with the same name is overwritten; the other files in data/ and down/ are kept.</source>
+        <translation>以生成結果取代這道題原有的測試點；同名檔案會被覆蓋，data/ 與 down/ 裡的其他檔案保留。</translation>
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>
@@ -6005,6 +6020,36 @@ p, li { white-space: pre-wrap; }
     <message>
         <source>Keep the existing test cases and the old files; the generation stops when a file name is already taken.</source>
         <translation>保留已有測試點和舊檔案；生成時若檔名已被佔用會直接報錯停止。</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Clear Invalid Files</source>
+        <translation>清除無效檔案</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Delete the files in data/ and down/ that have the configured suffixes but are used by neither the test cases nor the current plan.</source>
+        <translation>刪除 data/ 與 down/ 裡副檔名正確、但既沒有被測試點使用、也不在目前規劃裡的檔案。</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>No file in data/ or down/ is left out of the test cases.</source>
+        <translation>data/ 與 down/ 裡沒有不屬於測試點的檔案。</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>%1 file(s) in data/ and down/ are not used by the test cases. Delete them?</source>
+        <translation>data/ 與 down/ 裡有 %1 個檔案沒有被測試點使用，確定刪除嗎？</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Deleted %1 invalid file(s).</source>
+        <translation>已刪除 %1 個無效檔案。</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>%1 file(s) could not be deleted. Remove them from data/ or down/ manually:</source>
+        <translation>有 %1 個檔案無法刪除，請手動從 data/ 或 down/ 中刪除：</translation>
     </message>
 </context>
 <context>

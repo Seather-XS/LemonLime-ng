@@ -6,6 +6,10 @@
  */
 
 #include "LemonUtils.hpp"
+#include <QDesktopServices>
+#include <QFileInfo>
+#include <QProcess>
+#include <QUrl>
 
 namespace Lemon::common {
 
@@ -53,6 +57,19 @@ namespace Lemon::common {
 		result.replace(QChar('/'), QChar('_'));
 		result.replace(QChar('\\'), QChar('_'));
 		return FileNameSafePart(result, fallback);
+	}
+
+	void RevealInFileManager(const QString &path) {
+		const QString absolute = QFileInfo(path).absoluteFilePath();
+#if defined(Q_OS_WIN)
+		if (QProcess::startDetached(QStringLiteral("explorer.exe"),
+		                            {QStringLiteral("/select,"), QDir::toNativeSeparators(absolute)}))
+			return;
+#elif defined(Q_OS_MACOS)
+		if (QProcess::startDetached(QStringLiteral("open"), {QStringLiteral("-R"), absolute}))
+			return;
+#endif
+		QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(absolute).absolutePath()));
 	}
 
 }

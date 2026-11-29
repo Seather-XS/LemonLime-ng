@@ -52,6 +52,7 @@ class DataWidget : public QWidget {
 	void openGeneratorFile();
 	void openSolutionFile();
 	void addToTestClicked();
+	void clearInvalidFiles();
 	void generateFinished();
 	void saveConfig();
 	void fileStarted(int testIndex, int stage);
@@ -125,6 +126,7 @@ class DataWidget : public QWidget {
 	QPushButton *editGeneratorButton{};
 	QPushButton *editSolutionButton{};
 	QPushButton *addToTestButton{};
+	QPushButton *clearInvalidButton{};
 	QGroupBox *taskBox{};
 	QWidget *rightPanel{};
 	QGroupBox *wrongBox{};

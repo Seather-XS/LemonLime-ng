@@ -137,6 +137,12 @@ class DataGenerator : public QObject {
 
 	static QList<PlannedTest> planTests(const Options &options, const QString &taskName, QString *error);
 
+	// Files in data/ and down/ whose suffix matches the configured ones but that are used by
+	// neither the test cases of the task nor the current plan; they can be deleted safely.
+	// Returns an empty list and sets error when the current settings cannot be planned.
+	static QStringList unusedFiles(const QString &taskDirectory, const Options &options, const Task *task,
+	                               QString *error = nullptr);
+
 	static void applyToTask(Task *task, const Result &result, int timeLimit, int memoryLimit, bool append);
 
   signals:

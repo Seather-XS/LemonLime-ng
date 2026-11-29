@@ -19,8 +19,11 @@
 #include "settings.h"
 
 #include <QApplication>
+#include <QDesktopServices>
 #include <QFileDialog>
 #include <QMessageBox>
+#include <QPushButton>
+#include <QUrl>
 #include <algorithm>
 #include <cmath>
 #include <iostream>
@@ -952,6 +955,24 @@ void ExportUtil::exportResult(QWidget *widget, Contest *contest) {
 		}
 	}
 
-	if (widget)
-		QMessageBox::information(widget, tr("LemonLime"), tr("Export is done"), QMessageBox::Ok);
+	if (! widget)
+		return;
+
+	QMessageBox doneBox(QMessageBox::Information, tr("LemonLime"),
+	                    tr("Export is done") + QChar('\n') + QDir::toNativeSeparators(resultFile),
+	                    QMessageBox::NoButton, widget);
+	QPushButton *openFileButton = doneBox.addButton(tr("Open file"), QMessageBox::ActionRole);
+	QPushButton *openFolderButton =
+	    doneBox.addButton(tr("Open containing folder"), QMessageBox::ActionRole);
+	doneBox.addButton(QMessageBox::Ok);
+	doneBox.exec();
+
+	if (doneBox.clickedButton() == openFileButton) {
+		if (! QDesktopServices::openUrl(QUrl::fromLocalFile(resultFile)))
+			QMessageBox::warning(widget, tr("LemonLime"),
+			                     tr("Cannot open file %1").arg(QDir::toNativeSeparators(resultFile)),
+			                     QMessageBox::Ok);
+	} else if (doneBox.clickedButton() == openFolderButton) {
+		Lemon::common::RevealInFileManager(resultFile);
+	}
 }

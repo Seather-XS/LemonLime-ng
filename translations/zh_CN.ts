@@ -1448,6 +1448,16 @@ This cannot be undone.</source>
         <translation>选手：%1</translation>
     </message>
     <message>
+        <location filename="../src/component/exportutil/exportutil.cpp" line="964"/>
+        <source>Open file</source>
+        <translation>打开文件</translation>
+    </message>
+    <message>
+        <location filename="../src/component/exportutil/exportutil.cpp" line="966"/>
+        <source>Open containing folder</source>
+        <translation>打开所在位置</translation>
+    </message>
+    <message>
         <location filename="../src/component/exportutil/exportutil.cpp" line="834"/>
         <location filename="../src/component/exportutil/exportutil.cpp" line="927"/>
         <location filename="../src/component/exportutil/exportutil.cpp" line="977"/>
@@ -4577,6 +4587,16 @@ No: remove it from the contest only.</source>
         <translation>无法打开 %1</translation>
     </message>
     <message>
+        <location filename="../src/statisticsbrowser.cpp" line="521"/>
+        <source>Open file</source>
+        <translation>打开文件</translation>
+    </message>
+    <message>
+        <location filename="../src/statisticsbrowser.cpp" line="523"/>
+        <source>Open containing folder</source>
+        <translation>打开所在位置</translation>
+    </message>
+    <message>
         <location filename="../src/statisticsbrowser.cpp" line="529"/>
         <source>Export is done</source>
         <translation>导出完成</translation>
@@ -5194,11 +5214,6 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location filename="../src/core/datagenerator.cpp"/>
-        <source>Removed %1 old file(s) from data/ and down/.</source>
-        <translation>已清掉 data/ 与 down/ 里的 %1 个旧文件。</translation>
-    </message>
-    <message>
-        <location filename="../src/core/datagenerator.cpp"/>
         <source>Generating %1 (subtask %2, test %3) ...</source>
         <translation>正在生成 %1（子任务 %2，测试点 %3）……</translation>
     </message>
@@ -5344,8 +5359,8 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location filename="../src/core/datagenerator.cpp"/>
-        <source>%1 file(s) already exist in data/ or down/ (%2). Turn on "Overwrite the existing test cases" to remove them, or change the file name prefix.</source>
-        <translation>data/ 或 down/ 里已有 %1 个同名文件（%2）。勾选「覆盖原有测试点设置」可以清掉它们，或者修改文件名前缀。</translation>
+        <source>%1 file(s) already exist in data/ or down/ (%2). Turn on "Overwrite the existing test cases" to replace them, or change the file name prefix.</source>
+        <translation>data/ 或 down/ 里已有 %1 个同名文件（%2）。勾选「覆盖原有测试点设置」可以覆盖它们，或者修改文件名前缀。</translation>
     </message>
     <message>
         <location filename="../src/core/datagenerator.cpp"/>
@@ -5884,8 +5899,8 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>
-        <source>Replace the test cases of this task with the generated ones, and clear the old input/output files in data/ and down/ first.</source>
-        <translation>用生成结果替换这道题原有的测试点，并先清掉 data/ 与 down/ 里旧的输入 / 输出文件。</translation>
+        <source>Replace the test cases of this task with the generated ones. A file with the same name is overwritten; the other files in data/ and down/ are kept.</source>
+        <translation>用生成结果替换这道题原有的测试点；同名文件会被覆盖，data/ 与 down/ 里的其他文件保留。</translation>
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>
@@ -6005,6 +6020,36 @@ p, li { white-space: pre-wrap; }
     <message>
         <source>Keep the existing test cases and the old files; the generation stops when a file name is already taken.</source>
         <translation>保留已有测试点和旧文件；生成时若文件名已被占用会直接报错停止。</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Clear Invalid Files</source>
+        <translation>清除无效文件</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Delete the files in data/ and down/ that have the configured suffixes but are used by neither the test cases nor the current plan.</source>
+        <translation>删除 data/ 与 down/ 里后缀名正确、但既没有被测试点使用、也不在当前规划里的文件。</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>No file in data/ or down/ is left out of the test cases.</source>
+        <translation>data/ 与 down/ 里没有不属于测试点的文件。</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>%1 file(s) in data/ and down/ are not used by the test cases. Delete them?</source>
+        <translation>data/ 与 down/ 里有 %1 个文件没有被测试点使用，确定删除吗？</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Deleted %1 invalid file(s).</source>
+        <translation>已删除 %1 个无效文件。</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>%1 file(s) could not be deleted. Remove them from data/ or down/ manually:</source>
+        <translation>有 %1 个文件无法删除，请手动从 data/ 或 down/ 中删除：</translation>
     </message>
 </context>
 <context>

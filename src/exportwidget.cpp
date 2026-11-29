@@ -5,6 +5,7 @@
  */
 
 #include "exportwidget.h"
+#include "base/LemonUtils.hpp"
 #include "base/settings.h"
 #include "core/contest.h"
 #include "core/packagebuilder.h"
@@ -26,7 +27,6 @@
 #include <QListWidget>
 #include <QMessageBox>
 #include <QPlainTextEdit>
-#include <QProcess>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QStyle>
@@ -131,19 +131,6 @@ namespace {
 		const QImage leftImage = left.pixmap(32).toImage();
 		const QImage rightImage = right.pixmap(32).toImage();
 		return ! leftImage.isNull() && leftImage == rightImage;
-	}
-
-	void showInFileManager(const QString &path) {
-		const QString absolute = QFileInfo(path).absoluteFilePath();
-#if defined(Q_OS_WIN)
-		if (QProcess::startDetached(QStringLiteral("explorer.exe"),
-		                            {QStringLiteral("/select,"), QDir::toNativeSeparators(absolute)}))
-			return;
-#elif defined(Q_OS_MACOS)
-		if (QProcess::startDetached(QStringLiteral("open"), {QStringLiteral("-R"), absolute}))
-			return;
-#endif
-		QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(absolute).absolutePath()));
 	}
 }
 
@@ -1052,7 +1039,7 @@ void ExportWidget::exportClicked() {
 				                     tr("Cannot open %1").arg(QDir::toNativeSeparators(target)),
 				                     QMessageBox::Ok);
 		} else {
-			showInFileManager(target);
+			Lemon::common::RevealInFileManager(target);
 		}
 	}
 }

@@ -199,26 +199,49 @@ namespace {
 		return outcome;
 	}
 
-	int clearFiles(const QString &directory, const QStringList &suffixes) {
-		QDir dir(directory);
-		int removed = 0;
+	// Files of the directory whose name ends with one of the suffixes and is not in keep.
+	// Names are compared case-insensitively, so a differently capitalised file is not listed.
+	QStringList suffixedFiles(const QString &directory, const QStringList &suffixes, const QSet<QString> &keep) {
+		QStringList files;
+		const QDir dir(directory);
 
 		for (const QFileInfo &info : dir.entryInfoList(QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot)) {
 			const QString name = info.fileName();
-			bool recognized = false;
+
+			if (keep.contains(name.toLower()))
+				continue;
 
 			for (const QString &suffix : suffixes) {
 				if (! suffix.isEmpty() && name.endsWith(suffix, Qt::CaseInsensitive)) {
-					recognized = true;
+					files.append(info.absoluteFilePath());
 					break;
 				}
 			}
-
-			if (recognized && QFile::remove(info.absoluteFilePath()))
-				removed++;
 		}
 
-		return removed;
+		return files;
+	}
+
+	// The name inside data/ that a stored test case path points at, so a file a test case uses is
+	// never treated as unused. Unrecognised forms fall back to the bare file name.
+	QString dataFileName(const QString &taskName, const QString &stored) {
+		const QString path = QDir::fromNativeSeparators(stored);
+
+		if (path.isEmpty())
+			return {};
+
+		const QString marker = taskName + QStringLiteral("/data/");
+		const int at = taskName.isEmpty() ? -1 : path.indexOf(marker);
+
+		if (at >= 0)
+			return path.mid(at + marker.size());
+
+		QString rest = path;
+
+		if (rest.startsWith(QStringLiteral("data/")))
+			rest = rest.mid(5);
+
+		return QFileInfo(rest).fileName();
 	}
 
 	std::filesystem::path nativePath(const QString &path) {
@@ -874,6 +897,62 @@ QList<DataGenerator::PlannedTest> DataGenerator::planTests(const Options &option
 	return tests;
 }
 
+QStringList DataGenerator::unusedFiles(const QString &taskDirectory, const Options &options, const Task *task,
+                                       QString *error) {
+	const QString taskDir = QDir::fromNativeSeparators(taskDirectory);
+	const QString taskName = QFileInfo(taskDir).fileName();
+	QString planError;
+	const QList<PlannedTest> tests = planTests(options, taskName, &planError);
+
+	// Without a valid plan every planned name would look unused, so nothing is reported.
+	if (tests.isEmpty()) {
+		if (error)
+			*error = planError;
+
+		return {};
+	}
+
+	QSet<QString> plannedData;
+	QSet<QString> plannedDown;
+
+	for (const PlannedTest &test : std::as_const(tests)) {
+		QSet<QString> &names = test.sample ? plannedDown : plannedData;
+		names.insert((test.fileName + options.inputSuffix).toLower());
+		names.insert((test.fileName + (test.sample ? options.sampleSuffix : options.outputSuffix)).toLower());
+	}
+
+	QSet<QString> usedData;
+
+	if (task) {
+		const auto insertUsed = [&](const QStringList &stored) {
+			for (const QString &path : stored) {
+				const QString used = dataFileName(taskName, path);
+
+				if (! used.isEmpty())
+					usedData.insert(used.toLower());
+			}
+		};
+
+		for (const TestCase *testCase : task->getTestCaseList()) {
+			if (! testCase)
+				continue;
+
+			insertUsed(testCase->getInputFiles());
+			insertUsed(testCase->getOutputFiles());
+		}
+	}
+
+	QSet<QString> keepData = plannedData;
+	keepData.unite(usedData);
+
+	QStringList files =
+	    suffixedFiles(taskDir + QStringLiteral("/data"), {options.inputSuffix, options.outputSuffix}, keepData);
+	files += suffixedFiles(taskDir + QStringLiteral("/down"), {options.inputSuffix, options.sampleSuffix},
+	                       plannedDown);
+	files.sort();
+	return files;
+}
+
 DataGenerator::DataGenerator(QObject *parent) : QObject(parent) {}
 
 void DataGenerator::resetCancellation() { cancellationRequested.store(false); }
@@ -1015,7 +1094,7 @@ bool DataGenerator::run(const Options &options, Result *result) {
 			names.sort();
 
 			result->error = tr("%1 file(s) already exist in data/ or down/ (%2). Turn on \"Overwrite the "
-			                   "existing test cases\" to remove them, or change the file name prefix.")
+			                   "existing test cases\" to replace them, or change the file name prefix.")
 			                    .arg(names.size())
 			                    .arg(names.mid(0, 5).join(QStringLiteral(", ")) +
 			                         (names.size() > 5 ? QStringLiteral(" …") : QString()));
@@ -1124,15 +1203,6 @@ bool DataGenerator::run(const Options &options, Result *result) {
 
 	QDir().mkpath(dataDir);
 	QDir().mkpath(downDir);
-
-	if (fullRun && options.writeMode == Options::WriteMode::Overwrite) {
-		const int removed =
-		    clearFiles(dataDir, {options.inputSuffix, options.outputSuffix}) +
-		    clearFiles(downDir, {options.inputSuffix, options.sampleSuffix});
-
-		if (removed > 0)
-			log(tr("Removed %1 old file(s) from data/ and down/.").arg(removed));
-	}
 
 	const QString genExecutable = QDir(sandboxDir).absoluteFilePath(QStringLiteral("gen") + executableSuffix());
 	const QString solExecutable = QDir(sandboxDir).absoluteFilePath(QStringLiteral("sol") + executableSuffix());

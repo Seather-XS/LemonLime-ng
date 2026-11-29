@@ -549,8 +549,8 @@ void DataWidget::buildUi() {
 
 	overwriteBox = new QRadioButton(tr("Overwrite the existing test cases"), writeRow);
 	overwriteBox->setChecked(true);
-	overwriteBox->setToolTip(tr("Replace the test cases of this task with the generated ones, and clear the old "
-	                            "input/output files in data/ and down/ first."));
+	overwriteBox->setToolTip(tr("Replace the test cases of this task with the generated ones. A file with the same "
+	                            "name is overwritten; the other files in data/ and down/ are kept."));
 	appendBox = new QRadioButton(tr("Append the test cases"), writeRow);
 	appendBox->setToolTip(tr("Keep the existing test cases and the old files; the generation stops when a file "
 	                         "name is already taken."));
@@ -571,6 +571,10 @@ void DataWidget::buildUi() {
 	addToTestButton = new QPushButton(tr("Add to Test"), settingsBox);
 	addToTestButton->setToolTip(tr("Copy sol.cpp into the std contestant of the system region so it can be judged, "
 	                               "adding the required file input/output first."));
+	clearInvalidButton = new QPushButton(tr("Clear Invalid Files"), settingsBox);
+	clearInvalidButton->setToolTip(
+	    tr("Delete the files in data/ and down/ that have the configured suffixes but are used by neither the "
+	       "test cases nor the current plan."));
 
 	statusLabel = new QLabel(settingsBox);
 	statusLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
@@ -584,6 +588,7 @@ void DataWidget::buildUi() {
 	actionLayout->addWidget(editGeneratorButton);
 	actionLayout->addWidget(editSolutionButton);
 	actionLayout->addWidget(addToTestButton);
+	actionLayout->addWidget(clearInvalidButton);
 	actionLayout->addStretch();
 	actionLayout->addWidget(statusLabel);
 	form->addRow(QString(), actionRow);
@@ -683,6 +688,7 @@ void DataWidget::buildUi() {
 	connect(editGeneratorButton, &QPushButton::clicked, this, &DataWidget::openGeneratorFile);
 	connect(editSolutionButton, &QPushButton::clicked, this, &DataWidget::openSolutionFile);
 	connect(addToTestButton, &QPushButton::clicked, this, &DataWidget::addToTestClicked);
+	connect(clearInvalidButton, &QPushButton::clicked, this, &DataWidget::clearInvalidFiles);
 	connect(newWrongButton, &QPushButton::clicked, this, &DataWidget::newWrongSolution);
 	connect(removeWrongButton, &QPushButton::clicked, this, &DataWidget::removeWrongSolution);
 	connect(wrongThresholdSpin, &QSpinBox::valueChanged, this, [this](int value) {
@@ -717,6 +723,10 @@ void DataWidget::retranslate() {
 	addToTestButton->setText(tr("Add to Test"));
 	addToTestButton->setToolTip(tr("Copy sol.cpp into the std contestant of the system region so it can be judged, "
 	                               "adding the required file input/output first."));
+	clearInvalidButton->setText(tr("Clear Invalid Files"));
+	clearInvalidButton->setToolTip(
+	    tr("Delete the files in data/ and down/ that have the configured suffixes but are used by neither the "
+	       "test cases nor the current plan."));
 	noInputBox->setText(tr("No input file needed"));
 	noInputBox->setToolTip(tr("Create an empty input file without running gen.cpp."));
 	noOutputBox->setText(tr("No output file needed"));
@@ -726,8 +736,8 @@ void DataWidget::retranslate() {
 	    tr("Run sol.cpp without the task time and memory limits. Runtime errors are still treated as "
 	       "exceptions, and the 120-second generation safety timeout still applies."));
 	overwriteBox->setText(tr("Overwrite the existing test cases"));
-	overwriteBox->setToolTip(tr("Replace the test cases of this task with the generated ones, and clear the old "
-	                            "input/output files in data/ and down/ first."));
+	overwriteBox->setToolTip(tr("Replace the test cases of this task with the generated ones. A file with the same "
+	                            "name is overwritten; the other files in data/ and down/ are kept."));
 	appendBox->setText(tr("Append the test cases"));
 	appendBox->setToolTip(tr("Keep the existing test cases and the old files; the generation stops when a file "
 	                         "name is already taken."));
@@ -797,6 +807,7 @@ void DataWidget::refresh() {
 	editGeneratorButton->setEnabled(hasTask);
 	editSolutionButton->setEnabled(hasTask);
 	addToTestButton->setEnabled(hasTask);
+	clearInvalidButton->setEnabled(hasTask);
 	taskSelectionChanged();
 }
 
@@ -854,6 +865,7 @@ void DataWidget::updateParameterState() {
 	editGeneratorButton->setEnabled(task != nullptr && idle);
 	editSolutionButton->setEnabled(task != nullptr && idle);
 	addToTestButton->setEnabled(task != nullptr && idle);
+	clearInvalidButton->setEnabled(task != nullptr && idle);
 	setWrongControlsEnabled(task != nullptr && idle);
 
 	updateWrongTotals();
@@ -1568,6 +1580,7 @@ void DataWidget::regenerateTests(const QList<int> &indices, bool useWrongs) {
 	editGeneratorButton->setEnabled(false);
 	editSolutionButton->setEnabled(false);
 	addToTestButton->setEnabled(false);
+	clearInvalidButton->setEnabled(false);
 	setWrongControlsEnabled(false);
 
 	QString message;
@@ -1911,6 +1924,7 @@ void DataWidget::startGeneration(bool useWrongs) {
 	editGeneratorButton->setEnabled(false);
 	editSolutionButton->setEnabled(false);
 	addToTestButton->setEnabled(false);
+	clearInvalidButton->setEnabled(false);
 	setWrongControlsEnabled(false);
 	setStatus(tr("Generating ..."));
 	emit statusChanged(tr("Generating ..."));
@@ -1935,6 +1949,7 @@ void DataWidget::generateFinished() {
 	editGeneratorButton->setEnabled(currentTask() != nullptr);
 	editSolutionButton->setEnabled(currentTask() != nullptr);
 	addToTestButton->setEnabled(currentTask() != nullptr);
+	clearInvalidButton->setEnabled(currentTask() != nullptr);
 	setWrongControlsEnabled(currentTask() != nullptr);
 	currentDetailRow = -1;
 
@@ -2137,6 +2152,74 @@ void DataWidget::addToTestClicked() {
 	const QString message = tr("Added sol.cpp to %1").arg(QDir::toNativeSeparators(target));
 	setStatus(message);
 	emit statusChanged(message);
+}
+
+void DataWidget::clearInvalidFiles() {
+	if (generateThread)
+		return;
+
+	Task *task = currentTask();
+
+	if (! task) {
+		QMessageBox::information(this, tr("Clear Invalid Files"),
+		                         tr("There is no task in this contest day yet."));
+		return;
+	}
+
+	QString error;
+	const QStringList files =
+	    DataGenerator::unusedFiles(Settings::dataPath() + task->getDirectoryName(), uiOptions(), task, &error);
+
+	if (files.isEmpty()) {
+		if (! error.isEmpty()) {
+			QMessageBox::warning(this, tr("Clear Invalid Files"), error);
+			return;
+		}
+
+		const QString message = tr("No file in data/ or down/ is left out of the test cases.");
+		QMessageBox::information(this, tr("Clear Invalid Files"), message);
+		setStatus(message);
+		emit statusChanged(message);
+		return;
+	}
+
+	QStringList names;
+
+	for (const QString &path : files)
+		names.append(QFileInfo(path).fileName());
+
+	const QString shown =
+	    names.mid(0, 8).join(QChar('\n')) + (names.size() > 8 ? QStringLiteral("\n…") : QString());
+	const QMessageBox::StandardButton answer =
+	    QMessageBox::question(this, tr("Clear Invalid Files"),
+	                          tr("%1 file(s) in data/ and down/ are not used by the test cases. Delete them?")
+	                                  .arg(files.size()) +
+	                              QStringLiteral("\n\n") + shown,
+	                          QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+
+	if (answer != QMessageBox::Yes)
+		return;
+
+	int removed = 0;
+	QStringList failed;
+
+	for (const QString &path : files) {
+		if (QFile::remove(path))
+			removed++;
+		else
+			failed.append(QFileInfo(path).fileName());
+	}
+
+	const QString message = tr("Deleted %1 invalid file(s).").arg(removed);
+	setStatus(message);
+	emit statusChanged(message);
+
+	if (! failed.isEmpty())
+		QMessageBox::warning(
+		    this, tr("Clear Invalid Files"),
+		    tr("%1 file(s) could not be deleted. Remove them from data/ or down/ manually:").arg(failed.size()) +
+		        QStringLiteral("\n\n") + failed.mid(0, 8).join(QChar('\n')) +
+		        (failed.size() > 8 ? QStringLiteral("\n…") : QString()));
 }
 
 void DataWidget::openSourceFile(const QString &baseName) {

@@ -162,4 +162,7 @@ namespace Lemon::common {
 	                                const QString &dayTitle, const QString &contestTitle,
 	                                const QString &fallback = QStringLiteral("statement"));
 
+	// Selects the file in the system file manager, falling back to opening its folder.
+	void RevealInFileManager(const QString &path);
+
 }

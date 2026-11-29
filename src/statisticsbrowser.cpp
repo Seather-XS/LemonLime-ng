@@ -15,12 +15,15 @@
 #include "core/task.h"
 #include <QApplication>
 #include <QCheckBox>
+#include <QDesktopServices>
 #include <QFileDialog>
 #include <QGridLayout>
 #include <QHeaderView>
 #include <QMap>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPushButton>
+#include <QUrl>
 #include <QtMath>
 
 StatisticsBrowser::StatisticsBrowser(QWidget *parent) : QWidget(parent), ui(new Ui::StatisticsBrowser) {
@@ -486,8 +489,9 @@ void StatisticsBrowser::exportStatistics(QWidget *widget, Contest *curContest) {
 		return;
 	}
 
-	if (! writeHtml(widget, reportsDir + QDir::separator() + QStringLiteral("statistics.html"),
-	                buildStatisticsHtml(curContest, contestantList)))
+	const QString statisticsFile = reportsDir + QDir::separator() + QStringLiteral("statistics.html");
+
+	if (! writeHtml(widget, statisticsFile, buildStatisticsHtml(curContest, contestantList)))
 		return;
 
 	if (curContest->getRegionEnabled()) {
@@ -508,6 +512,24 @@ void StatisticsBrowser::exportStatistics(QWidget *widget, Contest *curContest) {
 		}
 	}
 
-	if (widget)
-		QMessageBox::information(widget, tr("LemonLime"), tr("Export is done"), QMessageBox::Ok);
+	if (! widget)
+		return;
+
+	QMessageBox doneBox(QMessageBox::Information, tr("LemonLime"),
+	                    tr("Export is done") + QChar('\n') + QDir::toNativeSeparators(statisticsFile),
+	                    QMessageBox::NoButton, widget);
+	QPushButton *openFileButton = doneBox.addButton(tr("Open file"), QMessageBox::ActionRole);
+	QPushButton *openFolderButton =
+	    doneBox.addButton(tr("Open containing folder"), QMessageBox::ActionRole);
+	doneBox.addButton(QMessageBox::Ok);
+	doneBox.exec();
+
+	if (doneBox.clickedButton() == openFileButton) {
+		if (! QDesktopServices::openUrl(QUrl::fromLocalFile(statisticsFile)))
+			QMessageBox::warning(widget, tr("LemonLime"),
+			                     tr("Cannot open file %1").arg(QDir::toNativeSeparators(statisticsFile)),
+			                     QMessageBox::Ok);
+	} else if (doneBox.clickedButton() == openFolderButton) {
+		Lemon::common::RevealInFileManager(statisticsFile);
+	}
 }
