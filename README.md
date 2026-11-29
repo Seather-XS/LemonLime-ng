@@ -2,16 +2,15 @@
 
 # LemonLime-ng
 
-[Project LemonLime](https://github.com/Project-LemonLime/Project_LemonLime) 的一个分支，面向 gengen 风格的比赛：
-在原有评测能力之上，补齐了**赛区**、**题面**与**一键打包**。
+LemonLime-ng 是 [Project LemonLime](https://github.com/Project-LemonLime/Project_LemonLime) 的一个分支，适合用 gengen 工作流组织的比赛。它保留了原有的评测流程，也提供赛区管理、题面编辑和一键打包；比赛资料按“比赛—比赛日”整理。
 
-需要 Qt 6.8 或更高版本。主要在 Windows + MinGW 上开发与验证。
+运行需要 Qt 6.8 或更高版本。目前主要在 Windows + MinGW 上开发和测试。
 
 ## 快速开始
 
-Windows 上需要 Qt 6.8+、MinGW 与 Ninja。`build.ps1` 默认使用
+在 Windows 上构建需要 Qt 6.8+、MinGW 和 Ninja。`build.ps1` 默认使用
 `D:\Qt\6.8.3\mingw_64`、`D:\Qt\Tools\mingw1310_64\bin` 和 `C:\mingw64\bin\cmake.exe`；
-路径不同时用 `-QtDir` / `-ToolchainBin` / `-CmakeBin` 指定。
+如果你的安装路径不同，可以通过 `-QtDir`、`-ToolchainBin` 和 `-CmakeBin` 指定。
 
 ```powershell
 .\build.cmd              # 构建到 build\，产物是 build\lemon.exe
@@ -19,20 +18,20 @@ Windows 上需要 Qt 6.8+、MinGW 与 Ninja。`build.ps1` 默认使用
 .\build.cmd -Package     # 顺便打包成带 Qt 运行库的 zip（放到 dist\）
 ```
 
-`build.cmd` 只是用 `-ExecutionPolicy Bypass` 调用 `build.ps1`。不想用包装脚本时：
+`build.cmd` 是一个方便使用的包装脚本，会以 `-ExecutionPolicy Bypass` 调用 `build.ps1`。也可以直接运行：
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-构建完成后直接运行 `build\lemon.exe`。要生成可直接分发的完整目录，用
-`.\package.cmd -OutDir .\out`（构建并把 Qt 运行库部署到输出目录）。
+构建完成后，运行 `build\lemon.exe` 即可。准备分发时，可以运行
+`.\package.cmd -OutDir .\out`；脚本会先构建程序，再把 Qt 运行库部署到输出目录。
 
 其它平台的依赖与构建方式见 [BUILD.md](BUILD.md)。
 
 ## 基本使用
 
-新建比赛 → 新建比赛日 → 添加试题 → 评测，与上游一致。比赛日目录大致如下：
+通常从新建比赛和比赛日开始，再添加试题并进行评测。比赛日目录大致如下：
 
 ```text
 <比赛日>/
@@ -44,12 +43,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 
 常用操作：
 
--   **添加试题**：把数据放到 `problem/<题>/data/`，用「从 problem 自动配置试题」一键登记试题与测试点。
--   **题面**：在「题面」选项卡里写 Markdown，用 pandoc + xelatex 编译成 PDF，内置 ccpc / noi 模板（需自行安装二者并加入 `PATH`）。
--   **生成数据**：把 `gen.cpp` 与 `sol.cpp` 放进 `problem/<题>/generator/`，在「数据」选项卡生成测试点与样例。
--   **导出**：在「导出」选项卡打包选手目录 / 测试数据 / 选手代码，也可按洛谷格式打包。
+-   **添加试题**：把测试数据放进 `problem/<题>/data/`，再用「从 problem 自动配置试题」登记试题和测试点。
+-   **编写题面**：在「题面」选项卡中写 Markdown。安装 pandoc 和 xelatex 并加入 `PATH` 后，可以用内置的 ccpc 或 noi 模板导出 PDF。
+-   **生成数据**：把 `gen.cpp` 和 `sol.cpp` 放进 `problem/<题>/generator/`，然后在「数据」选项卡生成测试点和样例。
+-   **导出文件**：在「导出」选项卡中打包选手目录、测试数据或选手代码，也可以导出洛谷格式的数据包。
 
-更详细的功能说明见本地用户手册 [manual/llngmanual.tex](manual/llngmanual.tex)（用 xelatex 编译），或[上游在线手册](https://project-lemonlime.github.io/Project_LemonLime/)。
+需要更详细的操作说明，请查看[在线用户手册](https://github.com/Seather-XS/LemonLime-ng/wiki)。离线阅读时，也可以用 XeLaTeX 编译[本地手册](manual/llngmanual.tex)。
 
 ## 许可
 

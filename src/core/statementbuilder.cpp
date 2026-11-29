@@ -114,7 +114,8 @@ namespace {
 \providecommand{\statementoverviewcodesize}{}
 \newcommand{\statementoverviewtextttsetup}{%
   \let\statementoverviewtexttt\texttt
-  \renewcommand{\texttt}[1]{\statementoverviewcodesize\statementoverviewtexttt{##1}}%
+  % 字号切换必须成组，否则会漏到后面的正文，让整张表都变小。
+  \renewcommand{\texttt}[1]{{\statementoverviewcodesize\statementoverviewtexttt{##1}}}%
 }
 % Markdown 分隔线：和页眉线一样，是一条通栏细线。
 \providecommand{\statementhrwidth}{0.2pt}
