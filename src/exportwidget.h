@@ -27,6 +27,7 @@ class QLabel;
 class QLineEdit;
 class QListWidget;
 class QPlainTextEdit;
+class QProgressBar;
 class QPushButton;
 class QTimer;
 class QToolButton;
@@ -57,6 +58,7 @@ class ExportWidget : public QWidget {
 	void exportClicked();
 	void statementChanged();
 	void buildTreeStep();
+	void updateProgress(int done, int total, const QString &current);
 
   private:
 	struct PendingNode {
@@ -128,6 +130,9 @@ class ExportWidget : public QWidget {
 	QPushButton *refreshButton{nullptr};
 	QPushButton *exportButton{nullptr};
 	QLabel *statusLabel{nullptr};
+	QProgressBar *progressBar{nullptr};
+	bool exporting{false};
+	int lastProgressPercent{-1};
 	QGroupBox *logBox{nullptr};
 	QPlainTextEdit *logView{nullptr};
 

@@ -13,6 +13,8 @@
 #include <QPair>
 #include <QString>
 
+#include <functional>
+
 class Contest;
 class Contestant;
 
@@ -108,6 +110,8 @@ class PackageBuilder : public QObject {
 
   signals:
 	void logMessage(const QString &);
+	// done/total count archive entries; current is the archive path being written.
+	void progressChanged(int done, int total, const QString &current);
 
   private:
 	bool collectContestantPackage(QList<Item> &items);
@@ -115,7 +119,10 @@ class PackageBuilder : public QObject {
 	bool collectAnswersPackage(Plan &plan);
 	bool collectLuoguPackage(Plan &plan);
 	bool buildLuogu();
-	bool writeLuoguArchive(const QString &target, const QList<Item> &items);
+	bool writeLuoguArchive(const QString &target, const QList<Item> &items,
+	                       const std::function<void(const QString &)> &onItem = {});
+	void startProgress(int total);
+	void advanceProgress(const QString &current);
 	QList<QPair<QString, QString>> collectDownFiles(const QString &taskName);
 	QList<QPair<QString, QString>> collectTestDataFiles(const class Task *task, bool quiet);
 	QList<QPair<QString, QString>> graderFilesForTask(const class Task *task, bool quiet);
@@ -141,6 +148,8 @@ class PackageBuilder : public QObject {
 	QString pass;
 	QHash<QString, QString> regionPasswd;
 	QString error;
+	int progressDone{0};
+	int progressTotal{0};
 
 	QString cachedFileState;
 	QHash<QString, Plan> planCache;

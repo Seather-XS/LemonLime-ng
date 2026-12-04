@@ -605,7 +605,8 @@ namespace {
 	}
 
 	bool writeItems(ArchiveWriter *writer, const QList<PackageBuilder::Item> &items, QString *error,
-	                int *fileCount, int *dirCount, bool keepTimestamps) {
+	                int *fileCount, int *dirCount, bool keepTimestamps,
+	                const std::function<void(const QString &)> &onItem = {}) {
 		for (const PackageBuilder::Item &item : items) {
 			// Only the answers package keeps the timestamps the files have on disk.
 			const QDateTime modified =
@@ -614,12 +615,20 @@ namespace {
 			if (item.isDirectory) {
 				writer->addDirectory(item.archivePath, modified);
 				++*dirCount;
+
+				if (onItem)
+					onItem(item.archivePath);
+
 				continue;
 			}
 
 			if (! item.data.isNull()) {
 				writer->addFile(item.archivePath, item.data, modified);
 				++*fileCount;
+
+				if (onItem)
+					onItem(item.archivePath);
+
 				continue;
 			}
 
@@ -634,6 +643,9 @@ namespace {
 			writer->addFile(item.archivePath, source.readAll(), modified);
 			source.close();
 			++*fileCount;
+
+			if (onItem)
+				onItem(item.archivePath);
 		}
 
 		return true;
@@ -1646,7 +1658,8 @@ auto PackageBuilder::collectLuoguPackage(Plan &plan) -> bool {
 	return true;
 }
 
-auto PackageBuilder::writeLuoguArchive(const QString &target, const QList<Item> &items) -> bool {
+auto PackageBuilder::writeLuoguArchive(const QString &target, const QList<Item> &items,
+                                       const std::function<void(const QString &)> &onItem) -> bool {
 	if (QFileInfo::exists(target) && ! QFile::remove(target)) {
 		error = tr("Cannot overwrite %1").arg(QDir::toNativeSeparators(target));
 		return false;
@@ -1666,7 +1679,7 @@ auto PackageBuilder::writeLuoguArchive(const QString &target, const QList<Item> 
 	int fileCount = 0;
 	int dirCount = 0;
 
-	if (! writeItems(writer.get(), items, &error, &fileCount, &dirCount, false))
+	if (! writeItems(writer.get(), items, &error, &fileCount, &dirCount, false, onItem))
 		return false;
 
 	if (! writer->finish(&error))
@@ -1684,6 +1697,17 @@ auto PackageBuilder::writeLuoguArchive(const QString &target, const QList<Item> 
 	                    .arg(dirCount)
 	                    .arg(fileCount));
 	return true;
+}
+
+void PackageBuilder::startProgress(int total) {
+	progressDone = 0;
+	progressTotal = qMax(0, total);
+	emit progressChanged(0, progressTotal, QString());
+}
+
+void PackageBuilder::advanceProgress(const QString &current) {
+	++progressDone;
+	emit progressChanged(progressDone, progressTotal, current);
 }
 
 auto PackageBuilder::buildLuogu() -> bool {
@@ -1704,8 +1728,17 @@ auto PackageBuilder::buildLuogu() -> bool {
 		return false;
 	}
 
+	int totalEntries = plan.items.size();
+
 	for (const NestedArchive &archive : plan.archives)
-		if (! writeLuoguArchive(QDir(dir).absoluteFilePath(archive.name), archive.items))
+		totalEntries += archive.items.size();
+
+	startProgress(totalEntries);
+
+	const auto onItem = [this](const QString &path) { advanceProgress(path); };
+
+	for (const NestedArchive &archive : plan.archives)
+		if (! writeLuoguArchive(QDir(dir).absoluteFilePath(archive.name), archive.items, onItem))
 			return false;
 
 	for (const Item &item : plan.items) {
@@ -1730,6 +1763,7 @@ auto PackageBuilder::buildLuogu() -> bool {
 			copied.setFileTime(QDateTime::currentDateTime(), QFileDevice::FileModificationTime);
 
 		emit logMessage(tr("Copied %1").arg(QDir::toNativeSeparators(target)));
+		advanceProgress(item.archivePath);
 	}
 
 	emit logMessage(
@@ -1839,7 +1873,16 @@ auto PackageBuilder::build() -> bool {
 	int dirCount = 0;
 	const bool keepTimestamps = packageKind == AnswersPackage;
 
-	if (! writeItems(writer.get(), plan.items, &error, &fileCount, &dirCount, keepTimestamps))
+	int totalEntries = plan.items.size() + plan.archives.size();
+
+	for (const NestedArchive &archive : plan.archives)
+		totalEntries += archive.items.size();
+
+	startProgress(totalEntries);
+
+	const auto onItem = [this](const QString &path) { advanceProgress(path); };
+
+	if (! writeItems(writer.get(), plan.items, &error, &fileCount, &dirCount, keepTimestamps, onItem))
 		return false;
 
 	for (const NestedArchive &archive : plan.archives) {
@@ -1850,7 +1893,8 @@ auto PackageBuilder::build() -> bool {
 		int innerFiles = 0;
 		int innerDirs = 0;
 
-		if (! writeItems(inner.get(), archive.items, &error, &innerFiles, &innerDirs, keepTimestamps))
+		if (! writeItems(inner.get(), archive.items, &error, &innerFiles, &innerDirs, keepTimestamps,
+		                 onItem))
 			return false;
 
 		if (! inner->finish(&error))
@@ -1864,6 +1908,7 @@ auto PackageBuilder::build() -> bool {
 
 		writer->addFile(archive.name, buffer.data(), QDateTime::currentDateTime());
 		++fileCount;
+		advanceProgress(archive.name);
 	}
 
 	if (! writer->finish(&error))

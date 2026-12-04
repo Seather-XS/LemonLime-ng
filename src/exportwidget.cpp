@@ -13,8 +13,10 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QCoreApplication>
 #include <QDesktopServices>
 #include <QDir>
+#include <QEventLoop>
 #include <QFileIconProvider>
 #include <QFileInfo>
 #include <QFontDatabase>
@@ -27,6 +29,7 @@
 #include <QListWidget>
 #include <QMessageBox>
 #include <QPlainTextEdit>
+#include <QProgressBar>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QStyle>
@@ -139,6 +142,7 @@ ExportWidget::ExportWidget(QWidget *parent) : QWidget(parent) {
 	iconProvider = std::make_unique<QFileIconProvider>();
 	buildUi();
 	connect(builder, &PackageBuilder::logMessage, this, &ExportWidget::appendLog);
+	connect(builder, &PackageBuilder::progressChanged, this, &ExportWidget::updateProgress);
 
 	refreshTimer = new QTimer(this);
 	refreshTimer->setSingleShot(true);
@@ -289,6 +293,12 @@ void ExportWidget::buildUi() {
 	statusBar->addStretch();
 	layout->addLayout(statusBar);
 
+	progressBar = new QProgressBar(this);
+	progressBar->setObjectName(QStringLiteral("exportProgressBar"));
+	progressBar->setTextVisible(true);
+	progressBar->setVisible(false);
+	layout->addWidget(progressBar);
+
 	logBox = new QGroupBox(tr("Export log"), this);
 	auto *logLayout = new QVBoxLayout(logBox);
 	logView = new QPlainTextEdit(logBox);
@@ -382,6 +392,7 @@ void ExportWidget::retranslate() {
 	refreshButton->setText(tr("Refresh"));
 	refreshButton->setToolTip(tr("List the files that will be packed."));
 	exportButton->setText(tr("Export .zip"));
+	progressBar->setFormat(tr("%v / %m (%p%)"));
 	contentTree->setHeaderLabels({tr("Path in package"), tr("Source on disk")});
 
 	syncOptionWidgets();
@@ -869,7 +880,35 @@ void ExportWidget::finishTree() {
 	contentTree->collapseAll();
 }
 
+void ExportWidget::updateProgress(int done, int total, const QString &current) {
+	if (! exporting)
+		return;
+
+	const int maximum = qMax(1, total);
+	const int value = qBound(0, done, maximum);
+	progressBar->setRange(0, maximum);
+	progressBar->setValue(value);
+	progressBar->setVisible(true);
+
+	if (! current.isEmpty())
+		progressBar->setToolTip(QDir::toNativeSeparators(current));
+
+	// Repainting once per percent keeps huge packages fast while the bar still moves smoothly.
+	const int percent = value >= maximum ? 100 : int(qint64(value) * 100 / maximum);
+
+	if (percent <= lastProgressPercent)
+		return;
+
+	lastProgressPercent = percent;
+	QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+}
+
 void ExportWidget::refresh() {
+	if (exporting) {
+		needsRefresh = true;
+		return;
+	}
+
 	refreshTimer->stop();
 	needsRefresh = false;
 	treeTimer->stop();
@@ -880,6 +919,9 @@ void ExportWidget::refresh() {
 	folderTotal = 0;
 	contentTree->clear();
 	logView->clear();
+	progressBar->setVisible(false);
+	progressBar->setRange(0, 100);
+	progressBar->setValue(0);
 
 	if (! curContest) {
 		outputLabel->clear();
@@ -1005,11 +1047,22 @@ void ExportWidget::exportClicked() {
 			return;
 	}
 
+	exporting = true;
+	lastProgressPercent = -1;
+	exportButton->setEnabled(false);
+	progressBar->setToolTip(QString());
+	progressBar->setRange(0, 0); // Busy until the first entry count arrives.
+	progressBar->setVisible(true);
+	QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+
 	QApplication::setOverrideCursor(Qt::WaitCursor);
 	const bool ok = builder->build();
 	QApplication::restoreOverrideCursor();
 
+	exporting = false;
+
 	if (! ok) {
+		progressBar->setVisible(false);
 		QMessageBox::warning(this, tr("Export"), tr("Export failed: %1").arg(builder->lastError()),
 		                     QMessageBox::Ok);
 		refresh();
@@ -1042,4 +1095,8 @@ void ExportWidget::exportClicked() {
 			Lemon::common::RevealInFileManager(target);
 		}
 	}
+
+	progressBar->setVisible(false);
+	progressBar->reset();
+	exportButton->setEnabled(true);
 }
