@@ -1,0 +1,5 @@
+<RCC>
+    <qresource prefix="/manual">
+        <file alias="llngmanual.pdf">manual/llngmanual.pdf</file>
+    </qresource>
+</RCC>

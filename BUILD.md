@@ -131,3 +131,12 @@ export CMAKE_PREFIX_PATH="/path/to/your/qt"
 cmake -DCMAKE_BUILD_TYPE=Release -GNinja .
 ninja
 ```
+
+## 用户手册（PDF）
+
+构建时会用 XeLaTeX 把 [manual/llngmanual.tex](manual/llngmanual.tex) 编译成 PDF 并嵌入程序，“帮助 → 指南 → 用户手册”会把它导出并打开。这需要：
+
+-   TeX 发行版（TeX Live 或 MiKTeX），且 `xelatex` 在 `PATH` 中；
+-   Python 与 `pygments`（`minted` 宏包依赖，用于语法高亮）。
+
+没有 `xelatex` 时 CMake 会给出警告并跳过离线手册；也可以用 `-DBUILD_MANUAL=OFF` 显式关闭。只编译手册可以运行 `cmake --build <构建目录> --target manual`，输出为 `<构建目录>/manual/llngmanual.pdf`。

@@ -1329,6 +1329,13 @@ int main(int argc, char *argv[]) {
 		if (languages.isEmpty())
 			fail(QStringLiteral("没有内嵌翻译"));
 
+		const QString manual = QStringLiteral(":/manual/llngmanual.pdf");
+		QFile manualFile(manual);
+		const bool hasManual = manualFile.open(QIODevice::ReadOnly);
+		report << QStringLiteral("embedded manual=%1 size=%2")
+		              .arg(hasManual ? QStringLiteral("yes") : QStringLiteral("no"))
+		              .arg(hasManual ? manualFile.size() : 0);
+
 		{
 			LemonLime window;
 			const int actions = window.findChildren<QAction *>().size();

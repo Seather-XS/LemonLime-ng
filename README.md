@@ -27,6 +27,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 构建完成后，运行 `build\lemon.exe` 即可。准备分发时，可以运行
 `.\package.cmd -OutDir .\out`；脚本会先构建程序，再把 Qt 运行库部署到输出目录。
 
+构建时会用 XeLaTeX 把 [manual/llngmanual.tex](manual/llngmanual.tex) 编译成 PDF 并嵌入程序；如果没装 XeLaTeX，程序仍可构建，只是不含离线手册（也可以加 `-DBUILD_MANUAL=OFF` 跳过）。
+
 其它平台的依赖与构建方式见 [BUILD.md](BUILD.md)。
 
 ## 基本使用
@@ -48,7 +50,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 -   **生成数据**：把 `gen.cpp` 和 `sol.cpp` 放进 `problem/<题>/generator/`，然后在「数据」选项卡生成测试点和样例。
 -   **导出文件**：在「导出」选项卡中打包选手目录、测试数据或选手代码，也可以导出洛谷格式的数据包。
 
-需要更详细的操作说明，请查看[在线用户手册](https://github.com/Seather-XS/LemonLime-ng/wiki)。离线阅读时，也可以用 XeLaTeX 编译[本地手册](manual/llngmanual.tex)。
+需要更详细的操作说明，请查看[在线用户手册](https://github.com/Seather-XS/LemonLime-ng/wiki)。也可以在软件中选择“帮助 → 指南 → 用户手册”导出并打开离线 PDF；手册源文件见[本地手册](manual/llngmanual.tex)。
 
 ## 许可
 

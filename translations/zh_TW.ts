@@ -3148,6 +3148,22 @@ Depends: </source>
         <translation>使用者手冊</translation>
     </message>
     <message>
+        <source>PDF files (*.pdf)</source>
+        <translation>PDF 檔案 (*.pdf)</translation>
+    </message>
+    <message>
+        <source>Could not export the manual: %1</source>
+        <translation>無法匯出使用者手冊：%1</translation>
+    </message>
+    <message>
+        <source>The manual was exported to %1, but could not be opened automatically.</source>
+        <translation>使用者手冊已匯出至 %1，但無法自動開啟。</translation>
+    </message>
+    <message>
+        <source>This build does not include the offline manual.</source>
+        <translation>此版本未內建離線使用者手冊。</translation>
+    </message>
+    <message>
         <location filename="../src/lemon.cpp" line="382"/>
         <source>Are you sure to Clean up Files?</source>
         <translation>確定要整理檔案嗎？</translation>

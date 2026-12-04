@@ -35,6 +35,8 @@
 #include "welcomedialog.h"
 #include <QByteArrayView>
 #include <QDesktopServices>
+#include <QDir>
+#include <QFile>
 #include <QFileDialog>
 #include <QDirIterator>
 #include <QInputDialog>
@@ -42,6 +44,7 @@
 #include <QMessageBox>
 #include <QProgressDialog>
 #include <QSaveFile>
+#include <QStandardPaths>
 #include <QStatusBar>
 #include <QTextBrowser>
 #include <QUrl>
@@ -1877,7 +1880,60 @@ void LemonLime::aboutLemon() {
 }
 
 void LemonLime::actionManual() {
-	QDesktopServices::openUrl(QUrl(QString("https://project-lemonlime.github.io/Project_LemonLime/")));
+	QFile embeddedManual(QStringLiteral(":/manual/llngmanual.pdf"));
+
+	if (! embeddedManual.exists()) {
+		QMessageBox::information(this, tr("Manual"), tr("This build does not include the offline manual."));
+		return;
+	}
+
+	const QString defaultName = QDir(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation))
+	                                .filePath(QStringLiteral("LemonLime-ng-Manual.pdf"));
+	QString fileName = QFileDialog::getSaveFileName(this, tr("Manual"), defaultName, tr("PDF files (*.pdf)"));
+
+	if (fileName.isEmpty())
+		return;
+
+	if (! fileName.endsWith(QStringLiteral(".pdf"), Qt::CaseInsensitive))
+		fileName += QStringLiteral(".pdf");
+
+	const auto showExportError = [this](const QString &details) {
+		QMessageBox::critical(this, tr("Manual"), tr("Could not export the manual: %1").arg(details));
+	};
+
+	if (! embeddedManual.open(QIODevice::ReadOnly)) {
+		showExportError(embeddedManual.errorString());
+		return;
+	}
+
+	const QByteArray manualData = embeddedManual.readAll();
+
+	if (embeddedManual.error() != QFileDevice::NoError) {
+		showExportError(embeddedManual.errorString());
+		return;
+	}
+
+	QSaveFile output(fileName);
+
+	if (! output.open(QIODevice::WriteOnly)) {
+		showExportError(output.errorString());
+		return;
+	}
+
+	if (output.write(manualData) != manualData.size()) {
+		showExportError(output.errorString());
+		return;
+	}
+
+	if (! output.commit()) {
+		showExportError(output.errorString());
+		return;
+	}
+
+	if (! QDesktopServices::openUrl(QUrl::fromLocalFile(fileName)))
+		QMessageBox::warning(this, tr("Manual"),
+		                     tr("The manual was exported to %1, but could not be opened automatically.")
+		                         .arg(fileName));
 }
 
 void LemonLime::actionMore() {

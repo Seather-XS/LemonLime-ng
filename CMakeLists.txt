@@ -58,11 +58,35 @@ else()
     message(WARNING "${LEMON_QT_LIBNAME}::CorePrivate not found: .zip export may not build")
 endif()
 
-find_package(ZLIB)
+find_package(ZLIB QUIET)
+if(NOT ZLIB_FOUND AND MINGW)
+    get_filename_component(_MINGW_BIN_DIR "${CMAKE_CXX_COMPILER}" DIRECTORY)
+    get_filename_component(_MINGW_ROOT "${_MINGW_BIN_DIR}" DIRECTORY)
+    set(_MINGW_SYSROOT "${_MINGW_ROOT}/x86_64-w64-mingw32")
+
+    find_path(ZLIB_INCLUDE_DIR NAMES zlib.h
+        PATHS "${_MINGW_SYSROOT}/include"
+        NO_DEFAULT_PATH)
+    find_library(ZLIB_LIBRARY_RELEASE NAMES z zlib zlib1
+        PATHS "${_MINGW_SYSROOT}/lib"
+        NO_DEFAULT_PATH)
+
+    if(ZLIB_INCLUDE_DIR AND ZLIB_LIBRARY_RELEASE)
+        set(ZLIB_FOUND TRUE)
+        set(ZLIB_LIBRARIES "${ZLIB_LIBRARY_RELEASE}")
+        set(ZLIB_INCLUDE_DIRS "${ZLIB_INCLUDE_DIR}")
+    endif()
+endif()
 if(ZLIB_FOUND)
+    if(NOT TARGET ZLIB::ZLIB)
+        add_library(ZLIB::ZLIB UNKNOWN IMPORTED)
+        set_target_properties(ZLIB::ZLIB PROPERTIES
+            IMPORTED_LOCATION "${ZLIB_LIBRARY_RELEASE}"
+            INTERFACE_INCLUDE_DIRECTORIES "${ZLIB_INCLUDE_DIR}")
+    endif()
     add_compile_definitions(LEMON_HAVE_ZLIB)
     list(APPEND LEMON_QT_LIBS ZLIB::ZLIB)
-    message(STATUS "zlib found: encrypted .zip will be deflate-compressed")
+    message(STATUS "zlib found: .zip entries will be deflate-compressed")
 else()
     message(STATUS "zlib not found: encrypted .zip will be stored without compression")
 endif()
@@ -196,6 +220,8 @@ include(cmake/lemon-ui.cmake)
 
 include(cmake/LemonTranslations.cmake)
 
+include(cmake/LemonManual.cmake)
+
 if(EMBED_TRANSLATIONS)
     add_definitions(-DLEMON_EMBED_TRANSLATIONS)
     configure_file(translations/translations.qrc ${CMAKE_BINARY_DIR} COPYONLY)
@@ -225,6 +251,7 @@ set(LEMON_FULL_SOURCES
     ${LEMON_UI_RESOURCES}
     ${SINGLEAPPLICATION_SOURCES}
     ${LEMON_EMBED_TRANSLATION_QRC}
+    ${LEMON_MANUAL_QRC}
     ${QRC_RESOURCES}
     ${QM_FILES}
     )

@@ -69,3 +69,11 @@ build-debug/
 .idea/
 cmake-build-debug/
 .vscode/
+
+# LaTeX byproducts of the user manual (the PDF is built into the CMake build tree)
+manual/*.aux
+manual/*.log
+manual/*.out
+manual/*.toc
+manual/*.pdf
+manual/_*.minted

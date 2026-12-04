@@ -3121,6 +3121,22 @@ Depends: </source>
         <translation></translation>
     </message>
     <message>
+        <source>PDF files (*.pdf)</source>
+        <translation></translation>
+    </message>
+    <message>
+        <source>Could not export the manual: %1</source>
+        <translation></translation>
+    </message>
+    <message>
+        <source>The manual was exported to %1, but could not be opened automatically.</source>
+        <translation></translation>
+    </message>
+    <message>
+        <source>This build does not include the offline manual.</source>
+        <translation></translation>
+    </message>
+    <message>
         <location filename="../src/lemon.cpp" line="382"/>
         <source>Are you sure to Clean up Files?</source>
         <translation></translation>
