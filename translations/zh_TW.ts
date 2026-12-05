@@ -3720,9 +3720,49 @@ No: remove it from the contest only.</source>
         <translation>%1：%2 個測試點</translation>
     </message>
     <message>
-        <location filename="../src/core/packagebuilder.cpp" line="1587"/>
-        <source>%1: check the special judge or interactor on Luogu by hand</source>
-        <translation>%1：特殊評測 / 互動題需要在洛谷上手動設定</translation>
+        <location filename="../src/core/packagebuilder.cpp" line="1764"/>
+        <source>%1: set the subtasks to take the minimum score on Luogu, otherwise the per-group scores add up</source>
+        <translation>%1：請在洛谷上把子任務設為「分數取最小值」，否則各組分數會累加</translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1706"/>
+        <source>%1: the special judge was not found, checker.cpp skipped</source>
+        <translation>%1：找不到特殊評測，已跳過 checker.cpp</translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1712"/>
+        <source>%1: checker.cpp</source>
+        <translation>%1：checker.cpp</translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1715"/>
+        <source>%1: Luogu only accepts testlib special judges, cannot export checker.cpp</source>
+        <translation>%1：洛谷只接受 testlib 特殊評測，無法匯出 checker.cpp</translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1733"/>
+        <source>%1: the grader was not found, interactive_lib.cpp skipped</source>
+        <translation>%1：找不到介面實作，已跳過 interactive_lib.cpp</translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1736"/>
+        <source>%1: the interactor was not found, interactive_lib.cpp skipped</source>
+        <translation>%1：找不到互動庫，已跳過 interactive_lib.cpp</translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1746"/>
+        <source>%1: could not find the interactor include in the grader</source>
+        <translation>%1：介面實作中沒有找到互動庫標頭檔的引用</translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1753"/>
+        <source>%1: interactive_lib.cpp</source>
+        <translation>%1：interactive_lib.cpp</translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1756"/>
+        <source>%1: Luogu cannot export this task type automatically</source>
+        <translation>%1：洛谷無法自動匯出這種試題型別</translation>
     </message>
     <message>
         <location filename="../src/core/packagebuilder.cpp" line="1679"/>

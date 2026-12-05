@@ -20,6 +20,7 @@
 #include <QFileInfo>
 #include <QMap>
 #include <QRandomGenerator>
+#include <QRegularExpression>
 #include <QSet>
 #include <algorithm>
 #include <memory>
@@ -1108,6 +1109,44 @@ namespace {
 		return runs == 1;
 	}
 
+	QString luoguReadText(QFile &file) {
+		QString text = QString::fromUtf8(file.readAll());
+
+		if (text.startsWith(QChar(0xFEFF)))
+			text.remove(0, 1);
+
+		return text;
+	}
+
+	// Luogu ships functional interactive tasks as a single self-contained
+	// interactive_lib.cpp, so splice the interactor header into the grader in
+	// place of the #include that pulls it in.
+	bool luoguInlineInteractorHeader(QString &grader, const QString &header,
+	                                 const QString &headerName) {
+		if (headerName.isEmpty())
+			return false;
+
+		static const QRegularExpression include(
+		    QStringLiteral(R"(^[ \t]*#[ \t]*include[ \t]*[<"]([^">]+)[>"][^\r\n]*\r?$)"),
+		    QRegularExpression::MultilineOption);
+
+		QRegularExpressionMatchIterator matches = include.globalMatch(grader);
+
+		while (matches.hasNext()) {
+			const QRegularExpressionMatch match = matches.next();
+			QString target = match.captured(1);
+			target.replace(QChar('\\'), QChar('/'));
+
+			if (QFileInfo(target).fileName().compare(headerName, Qt::CaseInsensitive) != 0)
+				continue;
+
+			grader.replace(match.capturedStart(), match.capturedLength(), header);
+			return true;
+		}
+
+		return false;
+	}
+
 	QStringList referencedDataFiles(const Task *task) {
 		QSet<QString> used;
 
@@ -1526,16 +1565,32 @@ auto PackageBuilder::collectLuoguPackage(Plan &plan) -> bool {
 		QSet<QString> usedNames;
 		int point = 0;
 
+		// Luogu only needs subtasks when at least one test point groups several
+		// data files. In that case each test point is exported as one subtask.
+		bool luoguSubtasks = false;
+
 		for (auto *testCase : task->getTestCaseList()) {
 			if (! testCase)
 				continue;
+
+			if (qMin(testCase->getInputFiles().size(), testCase->getOutputFiles().size()) > 1) {
+				luoguSubtasks = true;
+				break;
+			}
+		}
+
+		int subtaskId = 0;
+
+		for (auto *testCase : task->getTestCaseList()) {
+			if (! testCase)
+				continue;
+
+			++subtaskId;
 
 			const QStringList inputs = testCase->getInputFiles();
 			const QStringList outputs = testCase->getOutputFiles();
 			const int count = qMin(inputs.size(), outputs.size());
 			const int fullScore = testCase->getFullScore();
-			const int baseScore = count > 0 ? fullScore / count : 0;
-			const int extraScore = count > 0 ? fullScore % count : 0;
 
 			for (int i = 0; i < count; ++i) {
 				const QString inputRelative = dataPathRelativeToTask(task, inputs.at(i));
@@ -1599,10 +1654,16 @@ auto PackageBuilder::collectLuoguPackage(Plan &plan) -> bool {
 				if (testCase->getMemoryLimit() > 0)
 					fields << QStringLiteral("  memoryLimit: %1").arg(testCase->getMemoryLimit() * 1024);
 
-				const int score = baseScore + (i < extraScore ? 1 : 0);
+				// LemonLime judges every data group of a test point out of the full
+				// score and keeps the minimum, so each group carries the full score.
+				// Luogu sums a subtask unless it is told to take the minimum.
+				const int score = fullScore;
 
 				if (score > 0)
 					fields << QStringLiteral("  score: %1").arg(score);
+
+				if (luoguSubtasks)
+					fields << QStringLiteral("  subtaskId: %1").arg(subtaskId);
 
 				// Nothing to say about this point: leave it out so Luogu fills in its defaults.
 				if (fields.isEmpty())
@@ -1625,18 +1686,89 @@ auto PackageBuilder::collectLuoguPackage(Plan &plan) -> bool {
 				dataArchive.items.prepend(configItem);
 			}
 
+			const QDir graders(
+			    QDir(dayRoot()).absoluteFilePath(Settings::dataPath() + Settings::gradersPath(taskName)));
+			const auto graderSource = [&graders](const QString &stored) {
+				const QString name = QFileInfo(stored).fileName();
+
+				if (name.isEmpty())
+					return QString();
+
+				const QString path = graders.absoluteFilePath(name);
+				return QFileInfo::exists(path) ? path : QString();
+			};
+
+			// Luogu special judges are testlib checker.cpp files.
+			if (task->getComparisonMode() == Task::TestlibSpecialJudgeMode) {
+				const QString checkerPath = graderSource(task->getSpecialJudge());
+
+				if (checkerPath.isEmpty()) {
+					emit logMessage(
+					    tr("%1: the special judge was not found, checker.cpp skipped").arg(label));
+				} else {
+					Item item;
+					item.archivePath = QStringLiteral("checker.cpp");
+					item.sourcePath = checkerPath;
+					dataArchive.items.append(item);
+					emit logMessage(tr("%1: checker.cpp").arg(label));
+				}
+			} else if (task->getComparisonMode() == Task::LemonSpecialJudgeMode) {
+				emit logMessage(tr("%1: Luogu only accepts testlib special judges, cannot export "
+				                   "checker.cpp")
+				                    .arg(label));
+			}
+
+			if (task->getTaskType() == Task::Interaction) {
+				const QString graderPath = graderSource(task->getGrader());
+				const QString headerPath = graderSource(task->getInteractor());
+				QString headerName = task->getInteractorName();
+
+				if (headerName.isEmpty() && ! headerPath.isEmpty())
+					headerName = QFileInfo(headerPath).fileName();
+
+				QFile graderFile(graderPath);
+				QFile headerFile(headerPath);
+
+				if (graderPath.isEmpty() || ! graderFile.open(QIODevice::ReadOnly)) {
+					emit logMessage(
+					    tr("%1: the grader was not found, interactive_lib.cpp skipped").arg(label));
+				} else if (headerPath.isEmpty() || ! headerFile.open(QIODevice::ReadOnly)) {
+					emit logMessage(
+					    tr("%1: the interactor was not found, interactive_lib.cpp skipped").arg(label));
+				} else {
+					QString grader = luoguReadText(graderFile);
+					const QString header = luoguReadText(headerFile);
+
+					if (! luoguInlineInteractorHeader(grader, header, headerName)) {
+						// No include to splice; still define the interactor's
+						// functions ahead of the grader so the library compiles.
+						grader.prepend(header + QChar('\n'));
+						emit logMessage(
+						    tr("%1: could not find the interactor include in the grader").arg(label));
+					}
+
+					Item item;
+					item.archivePath = QStringLiteral("interactive_lib.cpp");
+					item.data = grader.toUtf8();
+					dataArchive.items.append(item);
+					emit logMessage(tr("%1: interactive_lib.cpp").arg(label));
+				}
+			} else if (task->getTaskType() != Task::Traditional) {
+				emit logMessage(tr("%1: Luogu cannot export this task type automatically").arg(label));
+			}
+
 			plan.archives.append(dataArchive);
 			emit logMessage(tr("%1: %2 test point(s)").arg(dataArchive.name).arg(point));
+
+			if (luoguSubtasks)
+				emit logMessage(tr("%1: set the subtasks to take the minimum score on Luogu, "
+				                   "otherwise the per-group scores add up")
+				                    .arg(label));
 		}
 
 		if (! badNames.isEmpty())
 			emit logMessage(tr("%1: Luogu wants exactly one run of digits in a data file name, check %2")
 			                    .arg(label, badNames.join(QStringLiteral(", "))));
-
-		if (task->getTaskType() != Task::Traditional ||
-		    task->getComparisonMode() == Task::LemonSpecialJudgeMode ||
-		    task->getComparisonMode() == Task::TestlibSpecialJudgeMode)
-			emit logMessage(tr("%1: check the special judge or interactor on Luogu by hand").arg(label));
 	}
 
 	if (luoguStmt) {

@@ -3693,8 +3693,48 @@ No: remove it from the contest only.</translation>
         <translation></translation>
     </message>
     <message>
-        <location filename="../src/core/packagebuilder.cpp" line="1587"/>
-        <source>%1: check the special judge or interactor on Luogu by hand</source>
+        <location filename="../src/core/packagebuilder.cpp" line="1764"/>
+        <source>%1: set the subtasks to take the minimum score on Luogu, otherwise the per-group scores add up</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1706"/>
+        <source>%1: the special judge was not found, checker.cpp skipped</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1712"/>
+        <source>%1: checker.cpp</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1715"/>
+        <source>%1: Luogu only accepts testlib special judges, cannot export checker.cpp</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1733"/>
+        <source>%1: the grader was not found, interactive_lib.cpp skipped</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1736"/>
+        <source>%1: the interactor was not found, interactive_lib.cpp skipped</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1746"/>
+        <source>%1: could not find the interactor include in the grader</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1753"/>
+        <source>%1: interactive_lib.cpp</source>
+        <translation></translation>
+    </message>
+    <message>
+        <location filename="../src/core/packagebuilder.cpp" line="1756"/>
+        <source>%1: Luogu cannot export this task type automatically</source>
         <translation></translation>
     </message>
     <message>

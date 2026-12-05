@@ -613,7 +613,7 @@ int main(int argc, char **argv) {
 
 		点击“刷新”可以预览包内文件；点击“导出 .zip”开始打包。普通包输出到 \texttt{dist/export/}，洛谷包输出到 \texttt{dist/luogu/}。完成后可以直接打开文件或所在目录。
 
-		洛谷数据包不带目录和无关文件，每个测试点生成一份 \texttt{config.yml}，写入 \texttt{timeLimit}（ms）、\texttt{memoryLimit}（KiB）和 \texttt{score}。特殊评测/交互题的 \texttt{graders/} 不会打进数据包，需要在洛谷上手动配置。
+		洛谷数据包不带目录和无关文件，并生成一份 \texttt{config.yml}，写入 \texttt{timeLimit}（ms）、\texttt{memoryLimit}（KiB）和 \texttt{score}。每个数据组写入所属测试点的满分（LemonLime 中同一测试点按各组得分取最小值计分）。如果没有任何测试点包含多组数据文件，则 \texttt{config.yml} 不写 \texttt{subtaskId}；否则把每个测试点视为一个子任务，写入对应的 \texttt{subtaskId}，并在洛谷上把子任务设为“分数取最小值”，否则各组分数会累加。testlib 特殊评测会导出为 \texttt{checker.cpp}；交互题会把交互库头文件内联进接口实现，导出为 \texttt{interactive\_lib.cpp}。
 
 	\newpage
 
