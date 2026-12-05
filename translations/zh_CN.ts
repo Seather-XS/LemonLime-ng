@@ -4484,8 +4484,8 @@ No: remove it from the contest only.</source>
     </message>
     <message>
         <location filename="../src/statementeditwidget.cpp"/>
-        <source>Filled into \proinfo of the ccpc template; leave it empty to omit an entry.</source>
-        <translation>填入 ccpc 模板的 \proinfo；留空则不输出该词条。</translation>
+        <source>Filled into the selected template's \proinfo; leave it empty to omit an entry.</source>
+        <translation>填入所选模板的 \proinfo；留空则不输出该项。</translation>
     </message>
 </context>
 <context>

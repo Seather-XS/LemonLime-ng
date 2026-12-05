@@ -259,6 +259,14 @@ set(LEMON_FULL_SOURCES
 
 add_executable(lemon ${GUI_TYPE} ${LEMON_FULL_SOURCES})
 
+add_custom_target(lemon-statement-templates ALL
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_SOURCE_DIR}/assets/statement-templates"
+        "${CMAKE_BINARY_DIR}/statement-templates"
+    COMMENT "Copying statement templates"
+)
+add_dependencies(lemon lemon-statement-templates)
+
 target_include_directories(lemon PUBLIC ${CMAKE_SOURCE_DIR}/src)
 
 if(WIN32 AND ENABLE_XLS_EXPORT)

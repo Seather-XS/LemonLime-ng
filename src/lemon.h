@@ -61,7 +61,7 @@ class LemonLime : public QMainWindow {
 	void migrateLayout();
 	int repairBrokenConfiguration();
 	void refreshDayMenu();
-	void saveProjectFile();
+	bool saveProjectFile();
 	void newDay();
 	void removeDay();
 	void deleteDayAt(int index, bool deleteFiles = true);

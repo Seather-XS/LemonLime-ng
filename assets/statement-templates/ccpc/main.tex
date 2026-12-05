@@ -199,17 +199,47 @@
   \hangafter=1\relax
   \noindent\textbf{#1}\ #2\unskip
 }
+% Only filled entries are laid out, two per row, so omitted fields leave no gap.
+\newcount\proinfocol
+\newcount\proinforow
+\newcount\proinfototal
+\newcommand{\proinfolayout}{}
+\newcommand{\proinfoappend}[1]{%
+  \expandafter\def\expandafter\proinfolayout\expandafter{\proinfolayout#1}%
+}
+\newcommand{\proinfoadditem}[2]{%
+  \if\relax\detokenize{#2}\relax
+  \else
+    \ifnum\proinfocol=0
+      \ifnum\proinforow>0 \proinfoappend{\\[0.5ex]}\fi
+      \proinfoappend{\proinfoitem{#1}{#2}}%
+      \proinfocol=1
+      \advance\proinforow by 1
+    \else
+      \proinfoappend{&\proinfoitem{#1}{#2}}%
+      \proinfocol=0
+    \fi
+    \advance\proinfototal by 1
+  \fi
+}
 \newcommand{\proinfo}[4]{%
-  \par\noindent
-  \hspace*{2em}%
   \begingroup
-  \begin{tabularx}{\dimexpr\textwidth-2em\relax}%
-      {@{}>{\raggedright\arraybackslash}X@{\hspace{2em}}>{\raggedright\arraybackslash}X@{}}
-    \proinfoitem{Input File:}{#1} & \proinfoitem{Output File:}{#2} \\[0.5ex]
-    \proinfoitem{Time Limit:}{#3} & \proinfoitem{Memory Limit:}{#4} \\
-  \end{tabularx}%
+  \def\proinfolayout{}%
+  \proinfocol=0 \proinforow=0 \proinfototal=0
+  \proinfoadditem{Input File:}{#1}%
+  \proinfoadditem{Output File:}{#2}%
+  \proinfoadditem{Time Limit:}{#3}%
+  \proinfoadditem{Memory Limit:}{#4}%
+  \ifnum\proinfototal>0
+    \par\noindent
+    \hspace*{2em}%
+    \begin{tabularx}{\dimexpr\textwidth-2em\relax}%
+        {@{}>{\raggedright\arraybackslash}X@{\hspace{2em}}>{\raggedright\arraybackslash}X@{}}
+      \proinfolayout
+    \end{tabularx}%
+    \par
+  \fi
   \endgroup
-  \par
 }
 
 \begin{document}

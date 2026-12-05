@@ -59,8 +59,18 @@ namespace {
 		return list;
 	}
 
+	const QStringList &icpcSkippedSections() {
+		static const QStringList list = {QStringLiteral("overview_table"), QStringLiteral("submission_filename"),
+		                                 QStringLiteral("compile_options")};
+		return list;
+	}
+
 	bool isNoiTemplate(const QString &name) {
 		return name == QStringLiteral("noi") || name == QStringLiteral("noi new");
+	}
+
+	bool isCompetitiveTemplate(const QString &name) {
+		return name == QStringLiteral("ccpc") || name == QStringLiteral("icpc");
 	}
 
 	const char *highlightPreamble() {
@@ -1229,6 +1239,219 @@ namespace {
 		return sanitizeLatex(latex, tableMode, true, tableSkip).trimmed();
 	}
 
+	struct IcpcSampleBlock {
+		int start{};
+		int end{};
+		QString id;
+		bool input{};
+		QStringList lines;
+	};
+
+	bool parseIcpcSampleHeading(const QString &line, QString &id, bool &input) {
+		static const QRegularExpression pattern(
+		    QStringLiteral(R"(^(?:#{2,6})[ \t]+(?:样例|Sample)[ \t]+(\S+)[ \t]+(输入|输出|Input|Output)[ \t]*$)"),
+		    QRegularExpression::CaseInsensitiveOption);
+		const QRegularExpressionMatch matched = pattern.match(line.trimmed());
+
+		if (! matched.hasMatch())
+			return false;
+
+		id = matched.captured(1).toLower();
+		const QString direction = matched.captured(2);
+		input = direction.compare(QStringLiteral("输出"), Qt::CaseInsensitive) != 0 &&
+		        direction.compare(QStringLiteral("output"), Qt::CaseInsensitive) != 0;
+		return true;
+	}
+
+	bool parseIcpcSampleBlock(const QStringList &lines, int start, IcpcSampleBlock &block) {
+		static const QRegularExpression openingFence(QStringLiteral(R"(^ {0,3}(`{3,})(.*)$)"));
+		static const QRegularExpression sampleLanguage(
+		    QStringLiteral(R"(^(input|output)([^\s`]+)$)"), QRegularExpression::CaseInsensitiveOption);
+		QString id;
+		bool input = false;
+		int fenceLine = start;
+		bool hasHeading = parseIcpcSampleHeading(lines.at(start), id, input);
+
+		if (hasHeading) {
+			fenceLine++;
+
+			while (fenceLine < lines.size() && lines.at(fenceLine).trimmed().isEmpty())
+				fenceLine++;
+		}
+
+		if (fenceLine >= lines.size())
+			return false;
+
+		const QRegularExpressionMatch opened = openingFence.match(lines.at(fenceLine));
+
+		if (! opened.hasMatch())
+			return false;
+
+		const QString fence = opened.captured(1);
+
+		if (! hasHeading) {
+			const QRegularExpressionMatch language = sampleLanguage.match(opened.captured(2).trimmed());
+
+			if (! language.hasMatch())
+				return false;
+
+			id = language.captured(2).toLower();
+			input = language.captured(1).compare(QStringLiteral("input"), Qt::CaseInsensitive) == 0;
+		}
+
+		int closingLine = fenceLine + 1;
+
+		for (; closingLine < lines.size(); closingLine++) {
+			const QString &line = lines.at(closingLine);
+			int index = 0;
+
+			while (index < line.size() && line.at(index) == QChar(' '))
+				index++;
+
+			if (index > 3)
+				continue;
+
+			int ticks = 0;
+
+			while (index + ticks < line.size() && line.at(index + ticks) == QChar('`'))
+				ticks++;
+
+			if (ticks < fence.size())
+				continue;
+
+			index += ticks;
+
+			while (index < line.size() && line.at(index) == QChar(' '))
+				index++;
+
+			if (index == line.size())
+				break;
+		}
+
+		if (closingLine >= lines.size())
+			return false;
+
+		block.start = start;
+		block.end = closingLine;
+		block.id = id;
+		block.input = input;
+		block.lines = lines.mid(fenceLine + 1, closingLine - fenceLine - 1);
+		return true;
+	}
+
+	QString renderIcpcSampleLine(const QString &line) {
+		QString result = QStringLiteral("\\icpccodeline{");
+
+		for (uint codePoint : line.toUcs4())
+			result += QStringLiteral("\\char\"%1\\allowbreak{}").arg(QString::number(codePoint, 16).toUpper());
+
+		result += QChar('}');
+		return result;
+	}
+
+	QString renderIcpcSampleTable(const QList<IcpcSampleBlock> &blocks) {
+		struct SamplePair {
+			QString input;
+			QString output;
+			bool hasInput{false};
+			bool hasOutput{false};
+		};
+
+		QMap<QString, SamplePair> pairs;
+		QStringList order;
+
+		for (const IcpcSampleBlock &block : blocks) {
+			if (! pairs.contains(block.id))
+				order.append(block.id);
+
+			SamplePair &pair = pairs[block.id];
+
+			if ((block.input && pair.hasInput) || (! block.input && pair.hasOutput))
+				return {};
+
+			if (block.input) {
+				pair.input = block.lines.join(QChar('\n'));
+				pair.hasInput = true;
+			} else {
+				pair.output = block.lines.join(QChar('\n'));
+				pair.hasOutput = true;
+			}
+		}
+
+		for (const QString &id : order)
+			if (! pairs.value(id).hasInput || ! pairs.value(id).hasOutput)
+				return {};
+
+		QString result = QStringLiteral("\\begin{icpcsampletable}\n");
+
+		for (const QString &id : order) {
+			const SamplePair &pair = pairs.value(id);
+
+			for (const QString &line : pair.input.split(QChar('\n'), Qt::KeepEmptyParts))
+				result += line.isEmpty() ? QStringLiteral("\\icpcsampleempty\n")
+				                         : renderIcpcSampleLine(line) + QChar('\n');
+
+			result += QStringLiteral("&\n");
+
+			for (const QString &line : pair.output.split(QChar('\n'), Qt::KeepEmptyParts))
+				result += line.isEmpty() ? QStringLiteral("\\icpcsampleempty\n")
+				                         : renderIcpcSampleLine(line) + QChar('\n');
+
+			result += QStringLiteral("\\tabularnewline\\hline\n");
+		}
+
+		result += QStringLiteral("\\end{icpcsampletable}");
+		return result;
+	}
+
+	QString convertIcpcSampleTables(const QString &text) {
+		QStringList lines = text.split(QChar('\n'));
+		QStringList result;
+		int index = 0;
+
+		while (index < lines.size()) {
+			IcpcSampleBlock first;
+
+			if (! parseIcpcSampleBlock(lines, index, first)) {
+				result.append(lines.at(index++));
+				continue;
+			}
+
+			QList<IcpcSampleBlock> blocks = {first};
+			int end = first.end;
+			int cursor = end + 1;
+
+			while (cursor < lines.size()) {
+				int next = cursor;
+
+				while (next < lines.size() && lines.at(next).trimmed().isEmpty())
+					next++;
+
+				IcpcSampleBlock block;
+
+				if (next >= lines.size() || ! parseIcpcSampleBlock(lines, next, block))
+					break;
+
+				blocks.append(block);
+				end = block.end;
+				cursor = end + 1;
+			}
+
+			const QString table = renderIcpcSampleTable(blocks);
+
+			if (table.isEmpty()) {
+				for (int line = index; line <= end; line++)
+					result.append(lines.at(line));
+			} else {
+				result.append(table);
+			}
+
+			index = end + 1;
+		}
+
+		return result.join(QChar('\n'));
+	}
+
 	QString addSubmissionTitle(const QString &sectionKey, const QString &rendered, const QString &templateName) {
 		if (rendered.isEmpty() || ! isNoiTemplate(templateName))
 			return rendered;
@@ -1248,8 +1471,8 @@ namespace {
 		metadata = parseMarkdownMetadata(markdown, body);
 		namedSections = extractNamedSections(body, body);
 		const StatementProblem::HeadingStyle headingStyle =
-		    templateName == QStringLiteral("ccpc") ? StatementProblem::HeadingStyle::Ccpc
-		                                          : StatementProblem::HeadingStyle::Parenthesized;
+		    isCompetitiveTemplate(templateName) ? StatementProblem::HeadingStyle::Ccpc
+		                                       : StatementProblem::HeadingStyle::Parenthesized;
 		body = StatementDocument::renderProblemTitleMarkers(body, headingStyle);
 		bool hasProblemMarkers = false;
 		body = replaceProblemMarkers(body, hasProblemMarkers);
@@ -1257,7 +1480,10 @@ namespace {
 		body = normalizeBlockSeparation(body);
 		body = normalizeInlineMath(body);
 		body = maskTildes(body);
-		body = expandProinfoBlocks(body, templateName == QStringLiteral("ccpc"));
+		body = expandProinfoBlocks(body, isCompetitiveTemplate(templateName));
+
+		if (templateName == QStringLiteral("icpc"))
+			body = convertIcpcSampleTables(body);
 
 		if (! pandocToLatex(tools, body, QString(), generatedLatex, error))
 			return false;
@@ -1292,11 +1518,19 @@ namespace {
 		}
 
 		const QString root = QDir::fromNativeSeparators(StatementBuilder::templateRoot());
+		const QString templateDir = root + QChar('/') + templateName + QChar('/');
 		QString preamble = templateText.left(begin);
 		preamble.replace(QStringLiteral("./templates/"), root + QChar('/'));
 
+		if (templateName == QStringLiteral("icpc")) {
+			const QString fontPath = root + QStringLiteral("/fonts/");
+			preamble.replace(QStringLiteral("\\usepackage{fontspec}"),
+			                 QStringLiteral("\\usepackage{fontspec}\n"
+			                                "\\def\\statementtemplatefontpath{\\detokenize{%1}}\n")
+			                     .arg(fontPath));
+		}
+
 		preamble += QString::fromUtf8(highlightPreamble());
-		const QString templateDir = root + QChar('/') + templateName + QChar('/');
 		preamble += QStringLiteral("\n\\graphicspath{{%1}}\n").arg(templateDir);
 		const QString codeFont = metadata.value(QStringLiteral("code_font")).trimmed();
 
@@ -1360,7 +1594,8 @@ namespace {
 			const bool inTemplate = templatePrefix.contains(marker);
 			const bool inGenerated = generated.contains(marker);
 
-			if (templateName == QStringLiteral("ccpc") && ccpcSkippedSections().contains(key)) {
+			if ((templateName == QStringLiteral("ccpc") && ccpcSkippedSections().contains(key)) ||
+			    (templateName == QStringLiteral("icpc") && icpcSkippedSections().contains(key))) {
 				templatePrefix.remove(marker);
 				generated.remove(marker);
 				continue;
@@ -1593,7 +1828,7 @@ namespace {
 }
 
 QStringList StatementBuilder::templateNames() {
-	return {QStringLiteral("ccpc"), QStringLiteral("noi")};
+	return {QStringLiteral("ccpc"), QStringLiteral("icpc"), QStringLiteral("noi")};
 }
 
 QString StatementBuilder::templateRoot() {

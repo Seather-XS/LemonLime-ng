@@ -52,6 +52,61 @@
 #include <chrono>
 #define LEMON_MODULE_NAME "Lemon"
 
+namespace {
+auto writeDataFile(const QString &path, const QByteArray &data) -> bool {
+	const QFileInfo info(path);
+
+	if (! QDir().mkpath(info.absolutePath()))
+		return false;
+
+	QFile existing(path);
+
+	if (existing.exists()) {
+		const auto permissions = existing.permissions();
+
+		if (! (permissions & QFileDevice::WriteOwner) || ! (permissions & QFileDevice::WriteUser))
+			existing.setPermissions(permissions | QFileDevice::WriteOwner | QFileDevice::WriteUser);
+	}
+
+	QSaveFile atomicFile(path);
+	bool tryDirectWrite = false;
+
+	if (atomicFile.open(QFile::WriteOnly)) {
+		if (atomicFile.write(data) == data.size()) {
+			if (atomicFile.commit())
+				return true;
+
+			// Only fall back when the atomic rename was blocked (e.g. another handle
+			// keeps the file open); never truncate in place after a write error.
+			tryDirectWrite = atomicFile.error() == QFileDevice::RenameError ||
+			                 atomicFile.error() == QFileDevice::PermissionsError;
+		}
+
+		atomicFile.cancelWriting();
+	} else {
+		// Try a direct overwrite for non-resource open failures (for example a
+		// directory that forbids temporary files while the existing file is writable).
+		tryDirectWrite = atomicFile.error() != QFileDevice::ResourceError &&
+		                 atomicFile.error() != QFileDevice::WriteError;
+	}
+
+	if (! tryDirectWrite)
+		return false;
+
+	// The atomic replace can fail while other programs keep the file open or on file
+	// systems without rename support; a plain overwrite still works in those cases.
+	QFile file(path);
+
+	if (! file.open(QFile::WriteOnly | QFile::Truncate))
+		return false;
+
+	if (file.write(data) != data.size())
+		return false;
+
+	return file.flush();
+}
+} // namespace
+
 LemonLime::LemonLime(QWidget *parent) : QMainWindow(parent), ui(new Ui::LemonLime) {
 	ui->setupUi(this);
 	curContest = nullptr;
@@ -744,16 +799,19 @@ void LemonLime::saveContest(const QString &fileName) {
 
 void LemonLime::loadContest(const QString &filePath) {
 	bool isProject = false;
-	QFile probe(filePath);
 
-	if (probe.open(QFile::ReadOnly)) {
-		char firstChar;
-		probe.peek(&firstChar, 1);
+	{
+		QFile probe(filePath);
 
-		if (firstChar == '[' || firstChar == '{') {
-			QJsonParseError err;
-			const QJsonObject obj = QJsonDocument::fromJson(probe.readAll(), &err).object();
-			isProject = (err.error == 0 && DayProject::isProjectObject(obj));
+		if (probe.open(QFile::ReadOnly)) {
+			char firstChar;
+			probe.peek(&firstChar, 1);
+
+			if (firstChar == '[' || firstChar == '{') {
+				QJsonParseError err;
+				const QJsonObject obj = QJsonDocument::fromJson(probe.readAll(), &err).object();
+				isProject = (err.error == 0 && DayProject::isProjectObject(obj));
+			}
 		}
 	}
 
@@ -778,7 +836,11 @@ void LemonLime::loadProject(const QString &path) {
 	}
 
 	QJsonParseError err;
-	const QJsonObject obj = QJsonDocument::fromJson(file.readAll(), &err).object();
+	const QByteArray contents = file.readAll();
+	// Close before any UI flow: creating a contest day rewrites this file, and an
+	// open read handle prevents the atomic replace on Windows.
+	file.close();
+	const QJsonObject obj = QJsonDocument::fromJson(contents, &err).object();
 
 	if (err.error != 0 || ! DayProject::isProjectObject(obj)) {
 		QMessageBox::warning(this, tr("Error"),
@@ -924,6 +986,7 @@ void LemonLime::loadDay(const QString &filePath) {
 		loaded->readFromStream(in);
 	}
 
+	file.close();
 	curContest = loaded;
 	const QString absolutePath = QFileInfo(filePath).absoluteFilePath();
 	curFile = absolutePath;
@@ -1017,7 +1080,11 @@ void LemonLime::newContest(const QString &title, const QString &savingName, cons
 	curProject.title = title;
 	projectFile = QDir(path).absoluteFilePath(projectFileName);
 	curDayIndex = -1;
-	saveProjectFile();
+
+	if (! saveProjectFile()) {
+		projectFile.clear();
+		return;
+	}
 
 	QStringList recentContest = settings->getRecentContest();
 	recentContest.append(QDir::toNativeSeparators(projectFile));
@@ -1572,22 +1639,19 @@ void LemonLime::changeContestName() {
 	saveContest(curFile);
 }
 
-void LemonLime::saveProjectFile() {
+bool LemonLime::saveProjectFile() {
 	if (projectFile.isEmpty())
-		return;
+		return false;
 
-	QSaveFile file(projectFile);
+	const QByteArray data = QJsonDocument(curProject.toJson()).toJson(QJsonDocument::Compact);
 
-	if (! file.open(QFile::WriteOnly)) {
-		QMessageBox::warning(this, tr("Error"), tr("Cannot open file %1").arg(projectFile), QMessageBox::Close);
-		return;
-	}
-
-	file.write(QJsonDocument(curProject.toJson()).toJson(QJsonDocument::Compact));
-
-	if (! file.commit())
+	if (! writeDataFile(projectFile, data)) {
 		QMessageBox::warning(this, tr("Error"), tr("Cannot write file %1").arg(projectFile),
 		                     QMessageBox::Close);
+		return false;
+	}
+
+	return true;
 }
 
 void LemonLime::refreshDayMenu() {
@@ -1672,6 +1736,7 @@ bool LemonLime::createDay(const QString &title, const QString &fileName) {
 	DayEntry entry;
 	entry.title = title;
 	entry.file = fileName + QStringLiteral("/") + fileName + QStringLiteral(".conf");
+
 	if (! QDir::setCurrent(dayDir)) {
 		QMessageBox::warning(this, tr("Error"),
 		                     tr("Cannot switch to contest folder %1").arg(dayDir), QMessageBox::Close);
@@ -1679,7 +1744,14 @@ bool LemonLime::createDay(const QString &title, const QString &fileName) {
 	}
 
 	curProject.days.append(entry);
-	saveProjectFile();
+
+	if (! saveProjectFile()) {
+		curProject.days.removeLast();
+		QDir::setCurrent(root.absolutePath());
+		QDir(dayDir).removeRecursively();
+		return false;
+	}
+
 	curDayIndex = curProject.days.size() - 1;
 
 	{

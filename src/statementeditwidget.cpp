@@ -29,9 +29,13 @@
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QShortcut>
 #include <QSplitter>
 #include <QStackedWidget>
+#include <QTextBlock>
+#include <QTextCursor>
+#include <QTextDocument>
 #include <QTextOption>
 #include <QTextStream>
 #include <QThread>
@@ -152,6 +156,10 @@ code_font: "Fira Mono"
 		return name == QStringLiteral("noi") || name == QStringLiteral("noi new");
 	}
 
+	bool isCompetitiveTemplateName(const QString &name) {
+		return name == QStringLiteral("ccpc") || name == QStringLiteral("icpc");
+	}
+
 	QString problemTitleText(const QString &title, const QString &english) {
 		const QString name = title.trimmed();
 		const QString eng = english.trimmed();
@@ -167,6 +175,47 @@ code_font: "Fira Mono"
 
 	QString problemTitleText(const StatementProblem &problem) {
 		return problemTitleText(problem.title, problem.english);
+	}
+
+	const QRegularExpression &fenceOpeningPattern() {
+		static const QRegularExpression re(QStringLiteral(R"(^ {0,3}(`{3,})(.*)$)"));
+		return re;
+	}
+
+	bool isClosingFence(const QString &line, int fenceLength) {
+		int index = 0;
+
+		while (index < line.size() && line.at(index) == QChar(' '))
+			index++;
+
+		if (index > 3)
+			return false;
+
+		int ticks = 0;
+
+		while (index < line.size() && line.at(index) == QChar('`')) {
+			index++;
+			ticks++;
+		}
+
+		while (index < line.size() && line.at(index) == QChar(' '))
+			index++;
+
+		return ticks >= fenceLength && index == line.size();
+	}
+
+	QString sampleFenceHeading(const QString &info) {
+		static const QRegularExpression re(QStringLiteral(R"(^(input|output)([^\s`]+)$)"),
+		                                   QRegularExpression::CaseInsensitiveOption);
+		const QRegularExpressionMatch matched = re.match(info.trimmed());
+
+		if (! matched.hasMatch())
+			return {};
+
+		const QString kind = matched.captured(1).toLower();
+		return QStringLiteral("## 样例 %1 %2")
+		    .arg(matched.captured(2),
+		         kind == QStringLiteral("input") ? QStringLiteral("输入") : QStringLiteral("输出"));
 	}
 }
 
@@ -342,7 +391,7 @@ void StatementEditWidget::buildUi() {
 		auto *edit = new QLineEdit(proinfoRow);
 		edit->setPlaceholderText(proinfoHints.at(i));
 		edit->setMaxLength(120);
-		edit->setToolTip(tr("Filled into \\proinfo of the ccpc template; leave it empty to omit an entry."));
+		edit->setToolTip(tr("Filled into the selected template's \\proinfo; leave it empty to omit an entry."));
 		proinfoEdits.append(edit);
 		proinfoLayout->addWidget(new QLabel(proinfoLabels.at(i), proinfoRow), i / 2, (i % 2) * 2);
 		proinfoLayout->addWidget(edit, i / 2, (i % 2) * 2 + 1);
@@ -572,6 +621,8 @@ void StatementEditWidget::treeSelectionChanged() {
 
 void StatementEditWidget::refreshEditor() {
 	loading = true;
+	convertedSampleSource.clear();
+	convertedSampleResult.clear();
 	const bool isMeta = currentSlot == QStringLiteral("meta");
 	const bool isProblem = currentSlot.startsWith(QStringLiteral("problem:"));
 	problemTitleRow->setVisible(isProblem);
@@ -596,6 +647,7 @@ void StatementEditWidget::refreshEditor() {
 		                                                                         Qt::CaseInsensitive) == 0);
 	} else if (currentSlot.startsWith(QStringLiteral("section:"))) {
 		editor->setPlainText(document.sectionBody(currentSectionName()));
+		autoConvertSampleFences();
 	} else if (isProblem) {
 		const int index = currentSlot.mid(QStringLiteral("problem:").length()).toInt();
 		const QList<StatementProblem> problems = document.problems();
@@ -609,6 +661,7 @@ void StatementEditWidget::refreshEditor() {
 				proinfoEdits[i]->setText(problem.proinfo.value(i));
 
 			editor->setPlainText(problem.body.join(QChar('\n')).trimmed());
+			autoConvertSampleFences();
 		} else {
 			problemTitleEdit->clear();
 			problemEnglishEdit->clear();
@@ -710,7 +763,7 @@ QStringList StatementEditWidget::currentProinfo() const {
 }
 
 StatementProblem::HeadingStyle StatementEditWidget::currentProblemHeadingStyle() const {
-	if (templateBox && templateBox->currentText() == QStringLiteral("ccpc"))
+	if (templateBox && isCompetitiveTemplateName(templateBox->currentText()))
 		return StatementProblem::HeadingStyle::Ccpc;
 
 	return StatementProblem::HeadingStyle::Parenthesized;
@@ -740,14 +793,113 @@ void StatementEditWidget::applyProinfoVisibility() {
 	if (! proinfoRow)
 		return;
 
-	const bool ccpc = templateBox && templateBox->currentText() == QStringLiteral("ccpc");
-	proinfoRow->setVisible(ccpc && currentSlot.startsWith(QStringLiteral("problem:")));
+	const bool competitive = templateBox && isCompetitiveTemplateName(templateBox->currentText());
+	proinfoRow->setVisible(competitive && currentSlot.startsWith(QStringLiteral("problem:")));
+}
+
+void StatementEditWidget::autoConvertSampleFences() {
+	const QString text = editor->toPlainText();
+
+	// Undo/redo restores the exact text from before/after the last conversion; leave it alone
+	// so that the conversion does not immediately re-apply itself.
+	if ((! convertedSampleSource.isEmpty() && text == convertedSampleSource) ||
+	    (! convertedSampleResult.isEmpty() && text == convertedSampleResult))
+		return;
+
+	const QStringList lines = text.split(QChar('\n'));
+	QList<int> lineStarts;
+	lineStarts.reserve(lines.size());
+
+	int offset = 0;
+
+	for (const QString &line : lines) {
+		lineStarts.append(offset);
+		offset += line.length() + 1;
+	}
+
+	struct Replacement {
+		int line;
+		QString text;
+	};
+
+	QList<Replacement> replacements;
+	bool inFence = false;
+	int fenceLength = 0;
+	int openingLine = -1;
+	QString openingInfo;
+
+	for (int i = 0; i < lines.size(); i++) {
+		const QString &line = lines.at(i);
+
+		if (! inFence) {
+			const QRegularExpressionMatch matched = fenceOpeningPattern().match(line);
+
+			if (! matched.hasMatch())
+				continue;
+
+			inFence = true;
+			fenceLength = matched.captured(1).length();
+			openingLine = i;
+			openingInfo = matched.captured(2).trimmed();
+			continue;
+		}
+
+		if (! isClosingFence(line, fenceLength))
+			continue;
+
+		inFence = false;
+
+		const QString heading = sampleFenceHeading(openingInfo);
+
+		if (heading.isEmpty())
+			continue;
+
+		replacements.append({openingLine, heading + QStringLiteral("\n\n```text")});
+	}
+
+	if (replacements.isEmpty())
+		return;
+
+	const QTextCursor saved = editor->textCursor();
+	int position = saved.position();
+	int anchor = saved.anchor();
+
+	convertingSamples = true;
+	QTextCursor group(editor->document());
+	group.beginEditBlock();
+
+	for (int i = replacements.size() - 1; i >= 0; i--) {
+		const Replacement &replacement = replacements.at(i);
+		const int start = lineStarts.at(replacement.line);
+		const int delta = replacement.text.length() - lines.at(replacement.line).length();
+		QTextCursor cursor(editor->document()->findBlockByNumber(replacement.line));
+		cursor.movePosition(QTextCursor::EndOfBlock, QTextCursor::KeepAnchor);
+		cursor.insertText(replacement.text);
+
+		if (position > start)
+			position += delta;
+
+		if (anchor > start)
+			anchor += delta;
+	}
+
+	group.endEditBlock();
+	convertingSamples = false;
+	convertedSampleSource = text;
+	convertedSampleResult = editor->toPlainText();
+
+	const int maxPosition = qMax(0, editor->document()->characterCount() - 1);
+	QTextCursor restored(editor->document());
+	restored.setPosition(qBound(0, anchor, maxPosition));
+	restored.setPosition(qBound(0, position, maxPosition), QTextCursor::KeepAnchor);
+	editor->setTextCursor(restored);
 }
 
 void StatementEditWidget::editorTextChanged() {
-	if (loading)
+	if (loading || convertingSamples)
 		return;
 
+	autoConvertSampleFences();
 	refreshProblemLabel();
 	scheduleStoreEditor();
 }
@@ -813,10 +965,10 @@ void StatementEditWidget::applyTemplateVisibility() {
 	if (! sectionGroup)
 		return;
 
-	const bool ccpc = templateBox->currentText() == QStringLiteral("ccpc");
+	const bool competitive = isCompetitiveTemplateName(templateBox->currentText());
 
 	for (int i = 0; i < sectionGroup->childCount(); i++)
-		sectionGroup->child(i)->setHidden(ccpc);
+		sectionGroup->child(i)->setHidden(competitive);
 
 	applyProinfoVisibility();
 }
@@ -850,7 +1002,7 @@ void StatementEditWidget::templateChanged() {
 		applyNoiSectionDefaults();
 
 	if (currentSlot.startsWith(QStringLiteral("section:")) &&
-	    templateBox->currentText() == QStringLiteral("ccpc"))
+	    isCompetitiveTemplateName(templateBox->currentText()))
 		selectSlot(QStringLiteral("meta"));
 	else
 		refreshEditor();
