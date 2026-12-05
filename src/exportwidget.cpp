@@ -290,14 +290,12 @@ void ExportWidget::buildUi() {
 	auto *statusBar = new QHBoxLayout();
 	statusLabel = new QLabel(this);
 	statusBar->addWidget(statusLabel);
-	statusBar->addStretch();
-	layout->addLayout(statusBar);
-
 	progressBar = new QProgressBar(this);
 	progressBar->setObjectName(QStringLiteral("exportProgressBar"));
 	progressBar->setTextVisible(true);
 	progressBar->setVisible(false);
-	layout->addWidget(progressBar);
+	statusBar->addWidget(progressBar, 1);
+	layout->addLayout(statusBar);
 
 	logBox = new QGroupBox(tr("Export log"), this);
 	auto *logLayout = new QVBoxLayout(logBox);
