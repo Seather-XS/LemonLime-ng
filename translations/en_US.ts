@@ -5998,8 +5998,8 @@ p, li { white-space: pre-wrap; }
         <translation>A test point is kept only when the summed weight of the wrong solutions that behaved as required reaches this threshold; otherwise the set is removed and generated again.</translation>
     </message>
     <message>
-        <source>Keep the existing test cases and the old files; the generation stops when a file name is already taken.</source>
-        <translation>Keep the existing test cases and the old files; the generation stops when a file name is already taken.</translation>
+        <source>Keep the existing test cases and the old files. A test point whose files already exist is written as name_1, name_2, ... (e.g. file1_1.in), and the new test cases are appended after the existing ones.</source>
+        <translation>Keep the existing test cases and the old files. A test point whose files already exist is written as name_1, name_2, ... (e.g. file1_1.in), and the new test cases are appended after the existing ones.</translation>
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>

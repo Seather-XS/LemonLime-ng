@@ -52,7 +52,7 @@
 % ====== 页眉设置结束 ======
 
 \title{\textbf{\huge LemonLime-ng 用户手册}}
-\author{\texttt{Seather-XS}\\ \texttt{LemonLime-ng contributors}}
+\author{\texttt{Seather-XS}}
 %\date{}
 
 \begin{document}
@@ -69,27 +69,51 @@
 
 	\section{关于 LemonLime-ng}
 
-		LemonLime-ng 是 Project LemonLime 的一个分支，面向使用 gengen 工作流的比赛。它保留了原有的评测流程，并增加了赛区管理、题面编辑和一键打包；比赛资料按“比赛—比赛日”组织。本手册介绍这些功能的日常用法。
+		LemonLime-ng 是基于 \href{https://github.com/Project-LemonLime/Project_LemonLime}{Project LemonLime} 二次开发的项目，面向 Tuack 风格的比赛。它不是从头写起的新评测器，而是在 LemonLime 原有评测流程上继续改进。
+
+		这个分支做的事情，大多和比赛资料怎么放、赛前赛后怎么整理有关：比赛按“比赛—比赛日”组织，选手可以按赛区管理，题面可以在软件里编辑，测试数据和选手文件也能按常用格式打包。它不打算替代在线评测平台；如果你的工作主要是在本地组织比赛、生成数据和评测选手程序，这些功能会更贴近日常一些。
+
+		下面先简单说说 Lemon 这条开发脉络，再介绍 LemonLime-ng 的安装和使用。功能说明以本分支当前版本为准；不同版本的界面和选项可能会有差异。
 
 	\newpage
 
-	\section{开源与许可}
+	\section{历史}
 
-		LemonLime-ng 采用 \href{https://www.gnu.org/licenses/gpl-3.0.html}{GPL-3.0-or-later} 许可。你可以按许可证的条款使用、研究、修改和再发布本软件；分发软件或修改版时，请一并遵守许可证要求。完整条款见仓库中的 \texttt{LICENSE} 文件。\newline
+		\href{https://github.com/Project-LemonLime/Project_LemonLime}{LemonLime} 是 \href{https://github.com/Dust1404/Project_LemonPlus}{LemonPlus} 的二次开发，而 LemonPlus 又从 Lemon 发展而来。这条脉络并不是预先规划好的产品路线，更多时候，是有人在使用中碰到问题，于是接着改下去。
+
+		2011 年，Jia Zhipeng 开发了 Lemon。几年后，浮尘ii* 在 2018 年把它发展为 LemonPlus，适配 Qt 5，也加入了一些新的功能。2019 年，iotang 开始改造 Lemon，并在 GitHub 上发现了 LemonPlus。于是，原本想改善界面和重测逻辑的工作，最后变成了 LemonLime。
+
+		之后的工作也不只是在界面上修修补补。2020 年，Coelacanthus 将构建系统从 QMake 迁移到 CMake，并着手改进 CI 和自动打包；同年年底，LemonLime 支持了 Qt 6。2021 年，Alphagocc 为它加入了多线程评测和新的比赛文件格式。
+
+		这些版本并没有让这条开发脉络停下来。LemonLime-ng 从 Project LemonLime 分出，继续维护和扩展这套工具。它把比赛资料整理成“比赛—比赛日”的结构，并围绕 Tuack 风格的比赛补充赛区管理、题面编辑和导出功能。
+
+		不过，新的分支也有自己的工程配置和目录组织方式，旧版工程不能直接拿来打开。若只是想复用旧工程里的测试数据，可以按本手册后文介绍的方法导入数据；比赛设置等内容仍需在新工程中重新配置。
+
+	\newpage
+
+	\section{Lemon 与开源}
+
+		LemonLime-ng 使用 \href{https://www.gnu.org/licenses/gpl-3.0.html}{GPL-3.0-or-later} 许可。开源不只是可以下载源代码；你也可以运行、研究、修改本软件，并在遵守许可证要求的前提下再发布它或自己的修改版本。
+
+		这里的“自由”说的是使用者的权利，并不等于软件必须免费。尤其是分发软件或修改版时，需要遵守 GPL 的相应条款。完整许可文本和第三方组件的许可信息见仓库中的 \texttt{LICENSE} 与 \texttt{LICENSES/}。
+
+		Lemon 以及它的几个后继项目能被继续使用和改进，离不开愿意分享代码、报告问题和提交修改的人。如果你发现了问题，欢迎在项目仓库中反馈；如果想自己动手，源代码也在那里。
 
 	\newpage
 
 	\section{版本与兼容性}
+
+		LemonLime-ng 使用自己的比赛工程和比赛日配置格式，不能直接打开旧版 Lemon、LemonPlus 或 LemonLime 的工程文件（包括二进制 \texttt{.cdf} 和 JSON 文件）。旧工程中的设置、选手和评测记录不会自动迁移。
+
+		如果只需要复用旧工程里的测试数据，可以将符合格式的文件放入新比赛日的 \texttt{import/} 目录，再使用“从 import/ 添加试题”登记试题和测试点。这只导入测试数据，不会迁移旧工程的其它内容。导入后仍应检查文件配对、测试点分组和时空限制。
 
 		LemonLime-ng 需要 \textbf{Qt 6.8 或更高版本}，主要在 Windows + MinGW 上开发和验证。
 
 		其它平台的构建方式沿用上游的 CMake 工程，见 \texttt{BUILD.md}，但目前没有作为主要支持目标。
 
 		\begin{itemize}
-			\item 可以打开旧版 Lemon、LemonPlus、LemonLime 的比赛文件（二进制 \texttt{.cdf} 或 JSON）。
-			\item 打开旧布局的比赛日时，会自动把 \texttt{data/} 迁移为 \texttt{problem/}、\texttt{source/} 迁移为 \texttt{answers/}，并把旧的 \texttt{gen/} 改名为 \texttt{generator/}。
-			\item 打开比赛日时会自动检查并修复测试点路径、为 0 的时空限制、空白的答案后缀等配置；修复结果会写入日志和状态栏。
-			\item 本分支把比赛组织成“比赛（工程） \textrightarrow{} 比赛日”的两级结构：一个比赛文件（\texttt{.conf}）保存比赛标题和比赛日列表，每个比赛日有自己的 \texttt{.conf} 和目录。
+			\item 打开本项目的比赛日时，会自动检查并修复测试点路径、为 0 的时空限制、空白的答案后缀等配置；修复结果会写入日志和状态栏。
+			\item 比赛按“比赛（工程） \textrightarrow{} 比赛日”两级组织：比赛文件（\texttt{.conf}）保存比赛标题和比赛日列表，每个比赛日有自己的 \texttt{.conf} 和目录。
 		\end{itemize}
 
 	\newpage
@@ -238,12 +262,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 			\item \texttt{problem/<题>/graders/}：校验器、交互库和 grader。
 			\item \texttt{problem/<题>/generator/}：\texttt{gen.cpp}、\texttt{sol.cpp}、错解和生成配置。
 			\item \texttt{answers/}：选手提交。启用赛区时为 \texttt{answers/<赛区>/<选手>/}，否则为 \texttt{answers/<选手>/}。
-			\item \texttt{import/}：旧版 Lemon 数据布局，可用“从 import/ 添加试题”导入。
+			\item \texttt{import/}：用于放置旧工程中的原始测试数据，可用“从 import/ 添加试题”导入；不会导入旧工程设置或选手信息。
 			\item \texttt{statement/}：题面 Markdown 和导出的 PDF。
 			\item \texttt{dist/}：成绩、统计和打包结果。
 		\end{itemize}
 
-		打开旧比赛日时，程序会自动迁移旧布局并修复失效的文件路径。也可以手动执行：
+		打开本项目的比赛日时，程序会检查并修复部分失效的文件路径。这个修复功能不负责转换旧版 Lemon 系列工程。也可以手动执行：
 
 		\begin{minted}[frame=single]{console}
 lemon.exe --repair-day <比赛日.conf>
@@ -297,7 +321,7 @@ lemon.exe --repair-day <比赛日.conf>
 #include "testlib.h"
 
 int main(int argc, char **argv) {
-    registerLemonChecker(argc, argv);
+    registerTestlibCmd(argc, argv);
     int got = ouf.readInt();
     int expected = ans.readInt();
     if (got != expected)
@@ -408,7 +432,7 @@ int main(int argc, char **argv) {
 			\item[输入/输出/样例输出后缀] 默认分别为 \texttt{in}、\texttt{ans}、\texttt{ans}。
 			\item[不需要输入文件 / 不需要输出文件] 生成空文件，不运行 \texttt{gen.cpp} 或 \texttt{sol.cpp}。
 			\item[不检测 TLE/MLE] 标程不受题目时空限制，运行时错误仍会中止生成。
-			\item[覆盖原有测试点设置 / 追加测试点] 覆盖模式只替换同名文件，其它文件保留；追加模式保留旧文件，遇到同名文件直接报错。
+			\item[覆盖原有测试点设置 / 追加测试点] 覆盖模式只替换同名文件，其它文件保留；追加模式保留旧文件，与旧文件同名的测试点改写成 \texttt{name\_1}、\texttt{name\_2} 等（如 \texttt{file1\_1.in} 表示测试点 1 的第一次追加数据），新测试点追加在所有已有测试点之后。
 		\end{description}
 
 		点击“生成数据”会编译并运行生成器和标程，写出 \texttt{data/} 与 \texttt{down/}，自动配置测试点并刷新状态。生成过程中按钮会变成“终止生成”。
@@ -635,9 +659,9 @@ lemon.exe --self-test
 
 		检查“要求返回 0”是否符合预期，以及程序是否有非 0 退出码。Python 的未捕获异常、Java 的未捕获异常也会被判运行时错误。
 
-		\subsection{旧比赛打开后路径失效}
+		\subsection{如何复用旧工程中的数据}
 
-		程序会在打开时自动修复；如果仍有问题，运行 \texttt{lemon.exe --repair-day <比赛日.conf>}，并查看日志里的“Unresolved configuration item”。
+		旧版 Lemon、LemonPlus 和 LemonLime 工程不能直接在 LemonLime-ng 中打开。若只需复用测试数据，可按“从 import/ 添加试题”一节整理并导入原始输入、输出文件；旧工程的其它配置需要在新工程中重新建立。
 
 		\subsection{需要更大的栈空间}
 

@@ -64,6 +64,7 @@ class DataGenerator : public QObject {
 		int sampleCount{0};
 		WriteMode writeMode{WriteMode::Overwrite};
 		QList<int> onlyTests; // planned test indices to (re)generate; empty means all
+		QStringList onlyTestNames; // file names of onlyTests, in the same order; empty means plan them
 		QString compilerLocation;
 		QString compilerArguments;
 		QProcessEnvironment environment;

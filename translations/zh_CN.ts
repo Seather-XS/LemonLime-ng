@@ -6034,8 +6034,8 @@ p, li { white-space: pre-wrap; }
         <translation>只有该测试点里按要求发挥的错解权重之和达到这个阈值，生成的数据才会保留；否则这组数据会被删掉并重新生成。</translation>
     </message>
     <message>
-        <source>Keep the existing test cases and the old files; the generation stops when a file name is already taken.</source>
-        <translation>保留已有测试点和旧文件；生成时若文件名已被占用会直接报错停止。</translation>
+        <source>Keep the existing test cases and the old files. A test point whose files already exist is written as name_1, name_2, ... (e.g. file1_1.in), and the new test cases are appended after the existing ones.</source>
+        <translation>保留已有测试点和旧文件；文件已存在的测试点会写成 name_1、name_2 等（如 file1_1.in），新测试点追加在已有测试点之后。</translation>
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>

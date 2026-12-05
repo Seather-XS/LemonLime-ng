@@ -842,6 +842,42 @@ QList<DataGenerator::PlannedTest> DataGenerator::planTests(const Options &option
 		return name.trimmed();
 	};
 
+	const bool appendNaming = options.writeMode == Options::WriteMode::Append;
+	const QString taskPath =
+	    options.taskDirectory.isEmpty() ? Settings::dataPath() + taskName
+	                                    : QDir::fromNativeSeparators(options.taskDirectory);
+	QSet<QString> reservedData;
+	QSet<QString> reservedDown;
+
+	// Append mode never replaces existing data: a planned name whose files already exist is
+	// written as <name>_1, <name>_2, ... (the n-th appended set of that test point).
+	auto appendName = [&](const QString &name, bool sample) {
+		if (! appendNaming)
+			return name;
+
+		QSet<QString> &reserved = sample ? reservedDown : reservedData;
+		const QString directory = taskPath + (sample ? QStringLiteral("/down") : QStringLiteral("/data"));
+		const QString outputSuffix = sample ? options.sampleSuffix : options.outputSuffix;
+		const auto taken = [&](const QString &candidate) {
+			if (reserved.contains(candidate.toLower()))
+				return true;
+
+			for (const QString &suffix : {options.inputSuffix, outputSuffix})
+				if (QFileInfo::exists(directory + QChar('/') + candidate + suffix))
+					return true;
+
+			return false;
+		};
+
+		QString result = name;
+
+		for (int index = 1; taken(result); index++)
+			result = QStringLiteral("%1_%2").arg(name).arg(index);
+
+		reserved.insert(result.toLower());
+		return result;
+	};
+
 	for (int group = 0; group < counts.size(); group++) {
 		for (int index = 1; index <= counts.at(group); index++) {
 			globalId++;
@@ -866,6 +902,7 @@ QList<DataGenerator::PlannedTest> DataGenerator::planTests(const Options &option
 			}
 
 			usedTests.insert(test.fileName);
+			test.fileName = appendName(test.fileName, false);
 			tests.append(test);
 		}
 	}
@@ -891,7 +928,21 @@ QList<DataGenerator::PlannedTest> DataGenerator::planTests(const Options &option
 		}
 
 		usedSamples.insert(sample.fileName);
+		sample.fileName = appendName(sample.fileName, true);
 		tests.append(sample);
+	}
+
+	// Regenerating selected test points must write the files the plan already shows.
+	if (! options.onlyTests.isEmpty() && ! options.onlyTestNames.isEmpty()) {
+		const int count = qMin(options.onlyTests.size(), options.onlyTestNames.size());
+
+		for (int index = 0; index < count; index++) {
+			const int planned = options.onlyTests.at(index);
+			const QString &name = options.onlyTestNames.at(index);
+
+			if (planned >= 0 && planned < tests.size() && ! name.isEmpty())
+				tests[planned].fileName = name;
+		}
 	}
 
 	return tests;

@@ -552,8 +552,9 @@ void DataWidget::buildUi() {
 	overwriteBox->setToolTip(tr("Replace the test cases of this task with the generated ones. A file with the same "
 	                            "name is overwritten; the other files in data/ and down/ are kept."));
 	appendBox = new QRadioButton(tr("Append the test cases"), writeRow);
-	appendBox->setToolTip(tr("Keep the existing test cases and the old files; the generation stops when a file "
-	                         "name is already taken."));
+	appendBox->setToolTip(tr("Keep the existing test cases and the old files. A test point whose files already "
+	                         "exist is written as name_1, name_2, ... (e.g. file1_1.in), and the new test cases "
+	                         "are appended after the existing ones."));
 
 	writeLayout->addWidget(overwriteBox);
 	writeLayout->addSpacing(16);
@@ -739,8 +740,9 @@ void DataWidget::retranslate() {
 	overwriteBox->setToolTip(tr("Replace the test cases of this task with the generated ones. A file with the same "
 	                            "name is overwritten; the other files in data/ and down/ are kept."));
 	appendBox->setText(tr("Append the test cases"));
-	appendBox->setToolTip(tr("Keep the existing test cases and the old files; the generation stops when a file "
-	                         "name is already taken."));
+	appendBox->setToolTip(tr("Keep the existing test cases and the old files. A test point whose files already "
+	                         "exist is written as name_1, name_2, ... (e.g. file1_1.in), and the new test cases "
+	                         "are appended after the existing ones."));
 
 	if (wrongBox) {
 		wrongBox->setTitle(tr("Wrong Solutions"));
@@ -893,7 +895,8 @@ void DataWidget::rebuildResultTable(bool force) {
 	             options.sampleSuffix + QChar(0x1f) + (options.subtaskMode ? QChar('1') : QChar('0')) +
 	             (options.subtaskNaming ? QChar('1') : QChar('0')) +
 	             (options.noInputFile ? QChar('1') : QChar('0')) +
-	             (options.noOutputFile ? QChar('1') : QChar('0'));
+	             (options.noOutputFile ? QChar('1') : QChar('0')) +
+	             QString::number(static_cast<int>(options.writeMode));
 
 	for (const DataGenerator::PlannedTest &test : std::as_const(tests))
 		signature += QChar('\n') + test.fileName + (test.sample ? QChar('s') : QChar('t')) +
@@ -1565,6 +1568,9 @@ void DataWidget::regenerateTests(const QList<int> &indices, bool useWrongs) {
 	std::sort(chosen.begin(), chosen.end());
 	resetPlanStates(chosen);
 	options.onlyTests = chosen;
+
+	for (int index : std::as_const(chosen))
+		options.onlyTestNames.append(index < plan.size() ? plan.at(index).fileName : QString());
 	pendingOptions = options;
 	pendingPartial = true;
 	pendingIndices = chosen;

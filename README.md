@@ -2,7 +2,7 @@
 
 # LemonLime-ng
 
-LemonLime-ng 是 [Project LemonLime](https://github.com/Project-LemonLime/Project_LemonLime) 的一个分支，适合用 gengen 工作流组织的比赛。它保留了原有的评测流程，也提供赛区管理、题面编辑和一键打包；比赛资料按“比赛—比赛日”整理。
+LemonLime-ng 是基于 [Project LemonLime](https://github.com/Project-LemonLime/Project_LemonLime) 二次开发的项目，面向 Tuack 风格的比赛。
 
 运行需要 Qt 6.8 或更高版本。目前主要在 Windows + MinGW 上开发和测试。
 
