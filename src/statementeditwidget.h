@@ -81,7 +81,6 @@ class StatementEditWidget : public QWidget {
 	void refreshProblemLabel();
 	QStringList currentProinfo() const;
 	void applyProinfoVisibility();
-	void autoConvertSampleFences();
 	void refreshPdfNamePreview();
 	void applyPdfNameToPreview();
 	void retranslate();
@@ -132,8 +131,5 @@ class StatementEditWidget : public QWidget {
 	QString currentSlot{QStringLiteral("meta")};
 	QString editorSlot{QStringLiteral("meta")};
 	bool loading{false};
-	bool convertingSamples{false};
-	QString convertedSampleSource;
-	QString convertedSampleResult;
 	bool dirty{false};
 };

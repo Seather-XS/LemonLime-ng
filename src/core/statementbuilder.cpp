@@ -61,7 +61,7 @@ namespace {
 
 	const QStringList &icpcSkippedSections() {
 		static const QStringList list = {QStringLiteral("overview_table"), QStringLiteral("submission_filename"),
-		                                 QStringLiteral("compile_options")};
+		                                 QStringLiteral("compile_options"), QStringLiteral("notice")};
 		return list;
 	}
 
@@ -223,6 +223,64 @@ namespace {
 			mask(tail);
 			pieces.append(tail);
 			out.append(pieces.join(QString()));
+		}
+
+		return out.join(QChar('\n'));
+	}
+
+	// Markdown 的 `_xxx_` 与 `*xxx*` 都会被 pandoc 转成 \emph；这里只把前者提前换成
+	// \file，后者继续交给 pandoc 输出斜体（`**xxx**` 仍是加粗）。
+	QString preprocessEmphasis(const QString &text) {
+		static const QRegularExpression underscore(
+		    QStringLiteral(R"((?<![A-Za-z0-9_])_([^_\n]+)_(?![A-Za-z0-9_]))"));
+		static const QRegularExpression protectedInline(
+		    QStringLiteral(R"(`[^`\n]*`|(?<!\\)\$(?!\$)[^$\n]+(?<!\\)\$(?!\$))"));
+
+		auto transformSegment = [](QString segment) {
+			QString underscored;
+			int position = 0;
+			QRegularExpressionMatchIterator it = underscore.globalMatch(segment);
+
+			while (it.hasNext()) {
+				const QRegularExpressionMatch matched = it.next();
+				underscored += segment.mid(position, matched.capturedStart() - position);
+				underscored += QStringLiteral("`\\file{%1}`{=latex}").arg(texEscape(matched.captured(1)));
+				position = matched.capturedEnd();
+			}
+
+			underscored += segment.mid(position);
+			return underscored;
+		};
+
+		QStringList lines = text.split(QChar('\n'));
+		QStringList out;
+		bool inFence = false;
+
+		for (const QString &line : lines) {
+			if (line.trimmed().startsWith(QStringLiteral("```"))) {
+				inFence = ! inFence;
+				out.append(line);
+				continue;
+			}
+
+			if (inFence) {
+				out.append(line);
+				continue;
+			}
+
+			QString segment;
+			int position = 0;
+			QRegularExpressionMatchIterator it = protectedInline.globalMatch(line);
+
+			while (it.hasNext()) {
+				const QRegularExpressionMatch matched = it.next();
+				segment += transformSegment(line.mid(position, matched.capturedStart() - position));
+				segment += matched.captured(0);
+				position = matched.capturedEnd();
+			}
+
+			segment += transformSegment(line.mid(position));
+			out.append(segment);
 		}
 
 		return out.join(QChar('\n'));
@@ -882,7 +940,6 @@ namespace {
 		text.remove(QStringLiteral("\\end{Shaded}"));
 		text.replace(QStringLiteral("\\begin{verbatim}"), QStringLiteral("\\begin{lstlisting}"));
 		text.replace(QStringLiteral("\\end{verbatim}"), QStringLiteral("\\end{lstlisting}"));
-		text.replace(QRegularExpression(QStringLiteral(R"(\\emph\{([^{}]*)\})")), QStringLiteral("\\file{\\1}"));
 		text.remove(QRegularExpression(QStringLiteral(R"(,\s*alt=\{[^{}]*\})")));
 		text.remove(QRegularExpression(QStringLiteral(R"(alt=\{[^{}]*\})")));
 		text.remove(QStringLiteral("{\\def\\LTcaptype{none} % do not increment counter"));
@@ -1076,10 +1133,12 @@ namespace {
 		QStringList args = {QStringLiteral("-f"), QStringLiteral("markdown+lists_without_preceding_blankline"),
 		                    QStringLiteral("-t"), QStringLiteral("latex"), QStringLiteral("--wrap=none")};
 		args += tools.listingsArgs;
+		const QString preprocessedMarkdown = preprocessEmphasis(markdown);
 
 		QByteArray out;
 		QByteArray err;
-		const int code = runTool(tools.pandoc, args, workingDirectory, markdown.toUtf8(), &out, &err);
+		const int code =
+		    runTool(tools.pandoc, args, workingDirectory, preprocessedMarkdown.toUtf8(), &out, &err);
 
 		if (code != 0) {
 			if (error)
@@ -1247,6 +1306,89 @@ namespace {
 		QStringList lines;
 	};
 
+	const QRegularExpression &sampleFenceOpeningPattern() {
+		static const QRegularExpression re(QStringLiteral(R"(^ {0,3}(`{3,})(.*)$)"));
+		return re;
+	}
+
+	// ```input1 / ```output1 的语言标记：编号可以是任意文字，例如 inputx。
+	QString sampleFenceHeading(const QString &info) {
+		static const QRegularExpression pattern(QStringLiteral(R"(^(input|output)([^\s`]+)$)"),
+		                                        QRegularExpression::CaseInsensitiveOption);
+		const QRegularExpressionMatch matched = pattern.match(info.trimmed());
+
+		if (! matched.hasMatch())
+			return {};
+
+		const bool input = matched.captured(1).compare(QStringLiteral("input"), Qt::CaseInsensitive) == 0;
+		return QStringLiteral("## 样例 %1 %2")
+		    .arg(matched.captured(2), input ? QStringLiteral("输入") : QStringLiteral("输出"));
+	}
+
+	bool isSampleFenceClosing(const QString &line, int fenceLength) {
+		int index = 0;
+
+		while (index < line.size() && line.at(index) == QChar(' '))
+			index++;
+
+		if (index > 3)
+			return false;
+
+		int ticks = 0;
+
+		while (index < line.size() && line.at(index) == QChar('`')) {
+			index++;
+			ticks++;
+		}
+
+		while (index < line.size() && line.at(index) == QChar(' '))
+			index++;
+
+		return ticks >= fenceLength && index == line.size();
+	}
+
+	// 在导出时把样例快捷代码块展开成正式的小节标题，statement.md 里保留作者写的
+	// ```input1 原样，只有生成的 .tex 才看到「样例 1 输入」这样的文字。
+	QString expandSampleFences(const QString &text) {
+		const QStringList lines = text.split(QChar('\n'));
+		QStringList out;
+		out.reserve(lines.size());
+		int fenceLength = 0;
+
+		for (const QString &line : lines) {
+			if (fenceLength > 0) {
+				out.append(line);
+
+				if (isSampleFenceClosing(line, fenceLength))
+					fenceLength = 0;
+
+				continue;
+			}
+
+			const QRegularExpressionMatch opened = sampleFenceOpeningPattern().match(line);
+			const QString heading = opened.hasMatch() ? sampleFenceHeading(opened.captured(2)) : QString();
+
+			if (heading.isEmpty()) {
+				out.append(line);
+
+				if (opened.hasMatch())
+					fenceLength = opened.captured(1).length();
+
+				continue;
+			}
+
+			if (! out.isEmpty() && ! out.last().trimmed().isEmpty())
+				out.append(QString());
+
+			out.append(heading);
+			out.append(QString());
+			out.append(opened.captured(1) + QStringLiteral("text"));
+			fenceLength = opened.captured(1).length();
+		}
+
+		return out.join(QChar('\n'));
+	}
+
 	bool parseIcpcSampleHeading(const QString &line, QString &id, bool &input) {
 		static const QRegularExpression pattern(
 		    QStringLiteral(R"(^(?:#{2,6})[ \t]+(?:样例|Sample)[ \t]+(\S+)[ \t]+(输入|输出|Input|Output)[ \t]*$)"),
@@ -1265,19 +1407,17 @@ namespace {
 
 	bool parseIcpcSampleBlock(const QStringList &lines, int start, IcpcSampleBlock &block) {
 		static const QRegularExpression openingFence(QStringLiteral(R"(^ {0,3}(`{3,})(.*)$)"));
-		static const QRegularExpression sampleLanguage(
-		    QStringLiteral(R"(^(input|output)([^\s`]+)$)"), QRegularExpression::CaseInsensitiveOption);
 		QString id;
 		bool input = false;
 		int fenceLine = start;
-		bool hasHeading = parseIcpcSampleHeading(lines.at(start), id, input);
 
-		if (hasHeading) {
+		if (! parseIcpcSampleHeading(lines.at(start), id, input))
+			return false;
+
+		fenceLine++;
+
+		while (fenceLine < lines.size() && lines.at(fenceLine).trimmed().isEmpty())
 			fenceLine++;
-
-			while (fenceLine < lines.size() && lines.at(fenceLine).trimmed().isEmpty())
-				fenceLine++;
-		}
 
 		if (fenceLine >= lines.size())
 			return false;
@@ -1288,16 +1428,6 @@ namespace {
 			return false;
 
 		const QString fence = opened.captured(1);
-
-		if (! hasHeading) {
-			const QRegularExpressionMatch language = sampleLanguage.match(opened.captured(2).trimmed());
-
-			if (! language.hasMatch())
-				return false;
-
-			id = language.captured(2).toLower();
-			input = language.captured(1).compare(QStringLiteral("input"), Qt::CaseInsensitive) == 0;
-		}
 
 		int closingLine = fenceLine + 1;
 
@@ -1349,6 +1479,19 @@ namespace {
 		return result;
 	}
 
+	// 样例首尾的空行只是书写习惯，去掉后表格里不会多出空行。
+	QStringList sampleContentLines(const QString &content) {
+		QStringList lines = content.split(QChar('\n'), Qt::KeepEmptyParts);
+
+		while (! lines.isEmpty() && lines.first().trimmed().isEmpty())
+			lines.removeFirst();
+
+		while (! lines.isEmpty() && lines.last().trimmed().isEmpty())
+			lines.removeLast();
+
+		return lines;
+	}
+
 	QString renderIcpcSampleTable(const QList<IcpcSampleBlock> &blocks) {
 		struct SamplePair {
 			QString input;
@@ -1382,22 +1525,23 @@ namespace {
 			if (! pairs.value(id).hasInput || ! pairs.value(id).hasOutput)
 				return {};
 
+		// 所有样例合成一张表，每个样例一行：左格输入、右格输出。
 		QString result = QStringLiteral("\\begin{icpcsampletable}\n");
 
 		for (const QString &id : order) {
 			const SamplePair &pair = pairs.value(id);
 
-			for (const QString &line : pair.input.split(QChar('\n'), Qt::KeepEmptyParts))
+			for (const QString &line : sampleContentLines(pair.input))
 				result += line.isEmpty() ? QStringLiteral("\\icpcsampleempty\n")
 				                         : renderIcpcSampleLine(line) + QChar('\n');
 
 			result += QStringLiteral("&\n");
 
-			for (const QString &line : pair.output.split(QChar('\n'), Qt::KeepEmptyParts))
+			for (const QString &line : sampleContentLines(pair.output))
 				result += line.isEmpty() ? QStringLiteral("\\icpcsampleempty\n")
 				                         : renderIcpcSampleLine(line) + QChar('\n');
 
-			result += QStringLiteral("\\tabularnewline\\hline\n");
+			result += QStringLiteral("\\\\\\hline\n");
 		}
 
 		result += QStringLiteral("\\end{icpcsampletable}");
@@ -1477,6 +1621,7 @@ namespace {
 		bool hasProblemMarkers = false;
 		body = replaceProblemMarkers(body, hasProblemMarkers);
 		body = stripCuteTableDirectives(body);
+		body = expandSampleFences(body);
 		body = normalizeBlockSeparation(body);
 		body = normalizeInlineMath(body);
 		body = maskTildes(body);

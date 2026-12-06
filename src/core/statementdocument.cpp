@@ -22,7 +22,7 @@ namespace {
 	const QStringList &editableMetaKeysList() {
 		static const QStringList list = {QStringLiteral("title"), QStringLiteral("subtitle"), QStringLiteral("day"),
 		                                 QStringLiteral("date"), QStringLiteral("show_subtitle_in_header"),
-		                                 QStringLiteral("code_font")};
+		                                 QStringLiteral("code_font"), QStringLiteral("template")};
 		return list;
 	}
 
@@ -770,7 +770,7 @@ void StatementDocument::setProblems(const QList<StatementProblem> &problems) {
 QString StatementDocument::toMarkdown() const {
 	QStringList blocks;
 
-	if (hasFront) {
+	if (hasFront || ! metaValues.isEmpty()) {
 		QList<MetaEntry> entries;
 
 		for (const QPair<QString, QString> &pair : metaEntries) {

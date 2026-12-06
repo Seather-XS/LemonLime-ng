@@ -31,6 +31,7 @@
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QShortcut>
+#include <QSignalBlocker>
 #include <QSplitter>
 #include <QStackedWidget>
 #include <QTextBlock>
@@ -57,6 +58,7 @@ day: ""
 date: ""
 show_subtitle_in_header: "false"
 code_font: "Fira Mono"
+template: "noi"
 ---
 
 <!-- SECTION: overview_table -->
@@ -175,47 +177,6 @@ code_font: "Fira Mono"
 
 	QString problemTitleText(const StatementProblem &problem) {
 		return problemTitleText(problem.title, problem.english);
-	}
-
-	const QRegularExpression &fenceOpeningPattern() {
-		static const QRegularExpression re(QStringLiteral(R"(^ {0,3}(`{3,})(.*)$)"));
-		return re;
-	}
-
-	bool isClosingFence(const QString &line, int fenceLength) {
-		int index = 0;
-
-		while (index < line.size() && line.at(index) == QChar(' '))
-			index++;
-
-		if (index > 3)
-			return false;
-
-		int ticks = 0;
-
-		while (index < line.size() && line.at(index) == QChar('`')) {
-			index++;
-			ticks++;
-		}
-
-		while (index < line.size() && line.at(index) == QChar(' '))
-			index++;
-
-		return ticks >= fenceLength && index == line.size();
-	}
-
-	QString sampleFenceHeading(const QString &info) {
-		static const QRegularExpression re(QStringLiteral(R"(^(input|output)([^\s`]+)$)"),
-		                                   QRegularExpression::CaseInsensitiveOption);
-		const QRegularExpressionMatch matched = re.match(info.trimmed());
-
-		if (! matched.hasMatch())
-			return {};
-
-		const QString kind = matched.captured(1).toLower();
-		return QStringLiteral("## 样例 %1 %2")
-		    .arg(matched.captured(2),
-		         kind == QStringLiteral("input") ? QStringLiteral("输入") : QStringLiteral("输出"));
 	}
 }
 
@@ -534,6 +495,16 @@ void StatementEditWidget::loadDocument() {
 
 	loading = true;
 	document = StatementDocument::parse(text, currentProblemHeadingStyle());
+	const int savedTemplateIndex = templateBox->findText(document.metadata(QStringLiteral("template")));
+	const int defaultTemplateIndex = templateBox->findText(QStringLiteral("noi"));
+	const int templateIndex = savedTemplateIndex >= 0 ? savedTemplateIndex : defaultTemplateIndex;
+
+	if (templateIndex >= 0) {
+		QSignalBlocker blocker(templateBox);
+		templateBox->setCurrentIndex(templateIndex);
+	}
+
+	document.setProblemHeadingStyle(currentProblemHeadingStyle());
 
 	const QList<StatementProblem> problems = document.problems();
 
@@ -621,8 +592,6 @@ void StatementEditWidget::treeSelectionChanged() {
 
 void StatementEditWidget::refreshEditor() {
 	loading = true;
-	convertedSampleSource.clear();
-	convertedSampleResult.clear();
 	const bool isMeta = currentSlot == QStringLiteral("meta");
 	const bool isProblem = currentSlot.startsWith(QStringLiteral("problem:"));
 	problemTitleRow->setVisible(isProblem);
@@ -647,7 +616,6 @@ void StatementEditWidget::refreshEditor() {
 		                                                                         Qt::CaseInsensitive) == 0);
 	} else if (currentSlot.startsWith(QStringLiteral("section:"))) {
 		editor->setPlainText(document.sectionBody(currentSectionName()));
-		autoConvertSampleFences();
 	} else if (isProblem) {
 		const int index = currentSlot.mid(QStringLiteral("problem:").length()).toInt();
 		const QList<StatementProblem> problems = document.problems();
@@ -661,7 +629,6 @@ void StatementEditWidget::refreshEditor() {
 				proinfoEdits[i]->setText(problem.proinfo.value(i));
 
 			editor->setPlainText(problem.body.join(QChar('\n')).trimmed());
-			autoConvertSampleFences();
 		} else {
 			problemTitleEdit->clear();
 			problemEnglishEdit->clear();
@@ -797,109 +764,10 @@ void StatementEditWidget::applyProinfoVisibility() {
 	proinfoRow->setVisible(competitive && currentSlot.startsWith(QStringLiteral("problem:")));
 }
 
-void StatementEditWidget::autoConvertSampleFences() {
-	const QString text = editor->toPlainText();
-
-	// Undo/redo restores the exact text from before/after the last conversion; leave it alone
-	// so that the conversion does not immediately re-apply itself.
-	if ((! convertedSampleSource.isEmpty() && text == convertedSampleSource) ||
-	    (! convertedSampleResult.isEmpty() && text == convertedSampleResult))
-		return;
-
-	const QStringList lines = text.split(QChar('\n'));
-	QList<int> lineStarts;
-	lineStarts.reserve(lines.size());
-
-	int offset = 0;
-
-	for (const QString &line : lines) {
-		lineStarts.append(offset);
-		offset += line.length() + 1;
-	}
-
-	struct Replacement {
-		int line;
-		QString text;
-	};
-
-	QList<Replacement> replacements;
-	bool inFence = false;
-	int fenceLength = 0;
-	int openingLine = -1;
-	QString openingInfo;
-
-	for (int i = 0; i < lines.size(); i++) {
-		const QString &line = lines.at(i);
-
-		if (! inFence) {
-			const QRegularExpressionMatch matched = fenceOpeningPattern().match(line);
-
-			if (! matched.hasMatch())
-				continue;
-
-			inFence = true;
-			fenceLength = matched.captured(1).length();
-			openingLine = i;
-			openingInfo = matched.captured(2).trimmed();
-			continue;
-		}
-
-		if (! isClosingFence(line, fenceLength))
-			continue;
-
-		inFence = false;
-
-		const QString heading = sampleFenceHeading(openingInfo);
-
-		if (heading.isEmpty())
-			continue;
-
-		replacements.append({openingLine, heading + QStringLiteral("\n\n```text")});
-	}
-
-	if (replacements.isEmpty())
-		return;
-
-	const QTextCursor saved = editor->textCursor();
-	int position = saved.position();
-	int anchor = saved.anchor();
-
-	convertingSamples = true;
-	QTextCursor group(editor->document());
-	group.beginEditBlock();
-
-	for (int i = replacements.size() - 1; i >= 0; i--) {
-		const Replacement &replacement = replacements.at(i);
-		const int start = lineStarts.at(replacement.line);
-		const int delta = replacement.text.length() - lines.at(replacement.line).length();
-		QTextCursor cursor(editor->document()->findBlockByNumber(replacement.line));
-		cursor.movePosition(QTextCursor::EndOfBlock, QTextCursor::KeepAnchor);
-		cursor.insertText(replacement.text);
-
-		if (position > start)
-			position += delta;
-
-		if (anchor > start)
-			anchor += delta;
-	}
-
-	group.endEditBlock();
-	convertingSamples = false;
-	convertedSampleSource = text;
-	convertedSampleResult = editor->toPlainText();
-
-	const int maxPosition = qMax(0, editor->document()->characterCount() - 1);
-	QTextCursor restored(editor->document());
-	restored.setPosition(qBound(0, anchor, maxPosition));
-	restored.setPosition(qBound(0, position, maxPosition), QTextCursor::KeepAnchor);
-	editor->setTextCursor(restored);
-}
-
 void StatementEditWidget::editorTextChanged() {
-	if (loading || convertingSamples)
+	if (loading)
 		return;
 
-	autoConvertSampleFences();
 	refreshProblemLabel();
 	scheduleStoreEditor();
 }
@@ -995,8 +863,10 @@ void StatementEditWidget::templateChanged() {
 		return;
 
 	storeEditor();
+	document.setMetadata(QStringLiteral("template"), templateBox->currentText());
 	applyProblemHeadingStyle();
 	applyTemplateVisibility();
+	setDirty(true);
 
 	if (isNoiTemplateName(templateBox->currentText()))
 		applyNoiSectionDefaults();
