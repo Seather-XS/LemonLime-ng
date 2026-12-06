@@ -478,12 +478,12 @@ int main(int argc, char **argv) {
 		左侧树分为：
 
 		\begin{itemize}
-			\item \textbf{基础信息}：标题、副标题、比赛日、日期、代码字体（Consolas 或 Fira Mono）以及是否在页眉显示副标题。
+			\item \textbf{基础信息}：标题、副标题、比赛日、日期、代码字体（Consolas 或 Fira Mono）以及是否在页眉显示副标题。选择 \texttt{icpc} 模板时会隐藏「比赛日」与「页眉显示副标题」两项——该模板的页眉只由副标题和日期拼成。
 			\item \textbf{区段}：题目总览表、提交源程序文件名、编译选项、注意事项。每个区段是一段 Markdown。
 			\item \textbf{试题}：每道题的标题、英文名、ccpc 模板的输入/输出/时间/内存信息，以及题面正文。
 		\end{itemize}
 
-		\texttt{ccpc} 和 \texttt{icpc} 模板会在试题标题下输出“输入文件 / 输出文件 / 时间限制 / 内存限制”信息；留空的项不会输出。新建试题默认填入 \texttt{Standard Input / Standard Output / 1000 ms / 512 MiB}。\texttt{icpc} 模板会模仿 ICPC 区域赛官方题面的排版：试题标题写成“Problem A. 题名”，四项限制信息以两栏表排在题名下方（左列标签用 HZGothic-Bold，右列取值沿用正文默认字体），页眉第一行是比赛名称、第二行是副标题与日期，页脚居中显示“Page N of M”。首页依次排大标题（\texttt{title}）、副标题（\texttt{subtitle}）、日期（\texttt{day} 与 \texttt{date}）和一行自动生成的题量/页数说明，下面是可点击跳转到各题的 Problems 列表。
+		\texttt{ccpc} 和 \texttt{icpc} 模板会在试题标题下输出“输入文件 / 输出文件 / 时间限制 / 内存限制”信息；留空的项不会输出。新建试题默认填入 \texttt{Standard Input / Standard Output / 1000 ms / 512 MiB}。\texttt{icpc} 模板会模仿 ICPC 区域赛官方题面的排版：试题标题写成“Problem A. 题名”，四项限制信息以两栏表排在题名下方（左列标签用 HZGothic-Bold，右列取值沿用正文默认字体），页眉第一行是比赛名称、第二行是副标题与日期，页脚居中显示“Page N of M”。首页依次排大标题（\texttt{title}）、副标题（\texttt{subtitle}）、日期（\texttt{date}）和一行自动生成的题量/页数说明，下面是可点击跳转到各题的 Problems 列表。
 
 		\subsection{样例代码块速记}
 
@@ -506,6 +506,20 @@ this is a example text
 		\end{verbatim}
 
 		编号可以是任意文字，例如 \texttt{inputx} 会得到“样例 x 输入”。使用 \texttt{icpc} 模板时，全部样例排进同一张表：每个样例占一行，左格是该样例的输入，右格是对应的输出。
+
+		\subsection{引言}
+
+		在试题正文中用 \texttt{:::epigraph[出处]} 包住一段文字，就会排成靠右的引言：正文左对齐，正文下方是一条细线，出处右对齐。结束标记 \texttt{:::} 可以单独一行，也可以紧跟在正文后面：
+
+		\begin{verbatim}
+:::epigraph[——otto]
+大家好啊，我是说的道理，今天来点大家想看的东西。
+:::
+
+:::epigraph[——otto]大家好啊，我是说的道理，今天来点大家想看的东西。:::
+		\end{verbatim}
+
+		出处写在方括号里，可以省略；省略时只输出细线，不输出署名。出处支持 Markdown，例如用 \texttt{*...*} 排成斜体、用 \texttt{\$...\$} 写公式。代码块里的 \texttt{:::epigraph} 不会被当作引言处理。
 
 		\subsection{导出与预览}
 

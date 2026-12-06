@@ -303,13 +303,18 @@ void StatementEditWidget::buildUi() {
 
 	auto *metaPage = new QWidget(stack);
 	auto *metaLayout = new QVBoxLayout(metaPage);
-	metaLayout->addWidget(new QLabel(tr("Title / subtitle / day / date of the statement."), metaPage));
+	metaIntroLabel = new QLabel(metaPage);
+	metaLayout->addWidget(metaIntroLabel);
 	auto *form = new QFormLayout();
 	const QStringList metaLabels = {tr("Title"), tr("Subtitle"), tr("Day"), tr("Date")};
+	const QStringList metaKeys = {QStringLiteral("title"), QStringLiteral("subtitle"), QStringLiteral("day"),
+	                              QStringLiteral("date")};
 
-	for (const QString &label : metaLabels) {
+	for (int i = 0; i < metaLabels.size(); i++) {
 		auto *edit = new QLineEdit(metaPage);
 		metaEdits.append(edit);
+		auto *label = new QLabel(metaLabels.at(i), metaPage);
+		metaLabelsCreated.insert(metaKeys.at(i), label);
 		form->addRow(label, edit);
 	}
 
@@ -472,6 +477,7 @@ void StatementEditWidget::retranslate() {
 	subtitleHeaderBox->setText(tr("Show subtitle in page header"));
 	codeFontLabel->setText(tr("Code font"));
 	refreshPdfNamePreview();
+	applyTemplateVisibility();
 }
 
 void StatementEditWidget::loadDocument() {
@@ -833,10 +839,27 @@ void StatementEditWidget::applyTemplateVisibility() {
 	if (! sectionGroup)
 		return;
 
-	const bool competitive = isCompetitiveTemplateName(templateBox->currentText());
+	const QString templateName = templateBox->currentText();
+	const bool competitive = isCompetitiveTemplateName(templateName);
+	// icpc 模板的页眉由副标题与日期自动拼接，不需要单独的「比赛日」与「页眉显示副标题」。
+	const bool icpc = templateName == QStringLiteral("icpc");
 
 	for (int i = 0; i < sectionGroup->childCount(); i++)
 		sectionGroup->child(i)->setHidden(competitive);
+
+	for (int i = 0; i < metaEdits.size(); i++) {
+		const bool hide = icpc && i == 2;
+		metaEdits.at(i)->setVisible(! hide);
+
+		QLabel *label = metaLabelsCreated.value(StatementDocument::editableMetaKeys().value(i));
+
+		if (label)
+			label->setVisible(! hide);
+	}
+
+	subtitleHeaderBox->setVisible(! icpc);
+	metaIntroLabel->setText(icpc ? tr("Title / subtitle / date of the statement.")
+	                             : tr("Title / subtitle / day / date of the statement."));
 
 	applyProinfoVisibility();
 }

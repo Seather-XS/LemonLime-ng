@@ -8,6 +8,7 @@
 
 #include "core/statementdocument.h"
 #include <QList>
+#include <QMap>
 #include <QString>
 #include <QWidget>
 
@@ -108,7 +109,9 @@ class StatementEditWidget : public QWidget {
 	QLabel *codeFontLabel{};
 	QCheckBox *subtitleHeaderBox{};
 	QComboBox *codeFontCombo{};
+	QLabel *metaIntroLabel{};
 	QList<QLineEdit *> metaEdits;
+	QMap<QString, QLabel *> metaLabelsCreated;
 	QComboBox *templateBox{};
 	QPushButton *importButton{};
 	QPushButton *saveButton{};

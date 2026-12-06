@@ -1,6 +1,6 @@
 \documentclass[a4paper, 10pt]{article}
 \usepackage{geometry}
-\geometry{a4paper, left=2cm, right=2cm, top=2.2cm, bottom=2.7cm, headheight=26pt, headsep=13pt, footskip=24pt}
+\geometry{a4paper, left=2cm, right=2cm, top=2.2cm, bottom=2.7cm, headheight=26pt, headsep=13pt, footskip=34pt}
 \usepackage{fontspec}
 \usepackage{xeCJK}
 \usepackage{CJKfntef}
@@ -279,13 +279,18 @@
     {\icpcproblemsheadfont \contentsname\par}
   \end{center}
   \vspace{1.1em}%
+  % 首页整体把 \parskip 设成了 0，这里给条目之间补回一点行距。
+  \begingroup
+  \setlength{\parskip}{0.4\baselineskip}%
   \@starttoc{toc}%
+  \endgroup
 }
 \makeatother
 \renewcommand{\contentsname}{Problems}
 
 \begin{document}
-\icpchdrset{\shorttitle}{\myday}{\mydate}%
+% icpc 模板不使用「比赛日」字段：页眉与首页只显示副标题与日期。
+\icpchdrset{\shorttitle}{}{\mydate}%
 \thispagestyle{empty}
 \begingroup
 \setlength{\parskip}{0pt}
@@ -298,11 +303,7 @@
     {\icpctitlepagesubfont \shorttitle\par}%
     \vspace{10pt}%
   \fi
-  \ifx\myday\icpcnovalue
-    \ifx\mydate\icpcnovalue\else{\icpctitlepagedatefont \mydate\par}\fi
-  \else
-    {\icpctitlepagedatefont \myday\ifx\mydate\icpcnovalue\else\hspace{0.5em}\mydate\fi\par}%
-  \fi
+  \ifx\mydate\icpcnovalue\else{\icpctitlepagedatefont \mydate\par}\fi
   \vspace{13pt}%
   {\icpctitlepagenotefont
    This problem set should contain \total{icpcproblemcount}~\icpcproblemword\

@@ -495,6 +495,118 @@ namespace {
 		return out.join(QChar('\n'));
 	}
 
+	QString expandEpigraphBlocks(const QString &text) {
+		static const QRegularExpression opening(QStringLiteral(
+		    R"(^[ \t]*:{3,}[ \t]*epigraph(?![A-Za-z0-9_\-])[ \t]*(?:\[([^\]\n]*)\])?[ \t]*(.*)$)"));
+		static const QRegularExpression closing(QStringLiteral(R"(^(.*?)[ \t]*:{3,}[ \t]*$)"));
+
+		auto fenceRun = [](const QString &line, QChar &marker) {
+			const QString trimmed = line.trimmed();
+			int length = 0;
+
+			if (! trimmed.isEmpty() && (trimmed.at(0) == QChar('`') || trimmed.at(0) == QChar('~'))) {
+				marker = trimmed.at(0);
+
+				while (length < trimmed.length() && trimmed.at(length) == marker)
+					length++;
+			}
+
+			return length >= 3 ? length : 0;
+		};
+
+		const QStringList lines = text.split(QChar('\n'));
+		QStringList out;
+		QChar fenceMarker;
+		int fenceLength = 0;
+
+		for (int i = 0; i < lines.size(); i++) {
+			const QString &line = lines.at(i);
+
+			if (fenceLength > 0) {
+				out.append(line);
+				QChar marker;
+				const int run = fenceRun(line, marker);
+
+				if (marker == fenceMarker && run >= fenceLength && line.trimmed().mid(run).trimmed().isEmpty())
+					fenceLength = 0;
+
+				continue;
+			}
+
+			QChar marker;
+			const int run = fenceRun(line, marker);
+
+			if (run > 0) {
+				fenceMarker = marker;
+				fenceLength = run;
+				out.append(line);
+				continue;
+			}
+
+			const QRegularExpressionMatch matched = opening.match(line);
+
+			if (! matched.hasMatch()) {
+				out.append(line);
+				continue;
+			}
+
+			QStringList content;
+			const QString rest = matched.captured(2);
+			const QRegularExpressionMatch sameLine = closing.match(rest);
+
+			if (sameLine.hasMatch()) {
+				if (! sameLine.captured(1).trimmed().isEmpty())
+					content.append(sameLine.captured(1));
+			} else {
+				if (! rest.trimmed().isEmpty())
+					content.append(rest);
+
+				int next = i + 1;
+
+				for (; next < lines.size(); next++) {
+					const QRegularExpressionMatch lineClosing = closing.match(lines.at(next));
+
+					if (lineClosing.hasMatch()) {
+						if (! lineClosing.captured(1).trimmed().isEmpty())
+							content.append(lineClosing.captured(1));
+
+						break;
+					}
+
+					content.append(lines.at(next));
+				}
+
+				i = next;
+			}
+
+			const QString author = matched.captured(1).trimmed();
+			QString begin;
+
+			if (author.isEmpty()) {
+				begin = QStringLiteral("`\\begin{statementepigraph}{}`{=latex}");
+			} else {
+				int delimiterLength = 1;
+
+				while (author.contains(QString(delimiterLength, QChar('`'))))
+					delimiterLength++;
+
+				const QString delimiter(delimiterLength, QChar('`'));
+				// 出处仍交给 pandoc 解析，让方括号里的 Markdown（如 *斜体*）生效。
+				begin = delimiter + QStringLiteral("\\begin{statementepigraph}{") + delimiter +
+				        QStringLiteral("{=latex}") + author + delimiter + QStringLiteral("}") + delimiter +
+				        QStringLiteral("{=latex}");
+			}
+
+			out.append(begin);
+			out.append(QString());
+			out.append(content);
+			out.append(QString());
+			out.append(QStringLiteral("`\\end{statementepigraph}`{=latex}"));
+		}
+
+		return out.join(QChar('\n'));
+	}
+
 	QString stripCuteTableDirectives(const QString &text) {
 		static const QRegularExpression directive(
 		    QStringLiteral(R"(^[ \t]*::cute-table[ \t]*(?:\{[^{}]*\})?[ \t]*$)"));
@@ -1288,6 +1400,7 @@ namespace {
 		text = stripCuteTableDirectives(text);
 		text = normalizeBlockSeparation(text);
 		text = normalizeInlineMath(text);
+		text = expandEpigraphBlocks(text);
 		text = maskTildes(text);
 
 		QString latex;
@@ -1624,6 +1737,7 @@ namespace {
 		body = expandSampleFences(body);
 		body = normalizeBlockSeparation(body);
 		body = normalizeInlineMath(body);
+		body = expandEpigraphBlocks(body);
 		body = maskTildes(body);
 		body = expandProinfoBlocks(body, isCompetitiveTemplate(templateName));
 
@@ -1791,14 +1905,30 @@ namespace {
 		}
 
 		const QString block =
-		    QStringLiteral("\n% ---- pandoc image support (injected by LemonLime) ----\n"
+		    QStringLiteral("\n% ---- statement extras (injected by LemonLime) ----\n"
 		                   "\\makeatletter\n"
 		                   "\\newsavebox{\\pandoc@box}\n"
+		                   "% 图片默认按原尺寸的一半排版；缩半后仍超出版心时再压到版心宽度。\n"
 		                   "\\newcommand{\\pandocbounded}[1]{%\n"
 		                   "  \\savebox{\\pandoc@box}{#1}%\n"
-		                   "  \\ifdim\\wd\\pandoc@box>\\linewidth\n"
+		                   "  \\ifdim\\wd\\pandoc@box>2\\linewidth\n"
 		                   "    \\resizebox{\\linewidth}{!}{\\usebox{\\pandoc@box}}%\n"
-		                   "  \\else\\usebox{\\pandoc@box}\\fi}\n"
+		                   "  \\else\\scalebox{0.5}{\\usebox{\\pandoc@box}}\\fi}\n"
+		                   "% 引言：整块靠右，正文左对齐，末尾一条细线，出处右对齐。\n"
+		                   "\\newenvironment{statementepigraph}[1]{%\n"
+		                   "  \\par\\addvspace{\\medskipamount}%\n"
+		                   "  \\noindent\\hspace*{\\fill}\\begin{minipage}{0.4\\linewidth}\\raggedright\n"
+		                   "  \\def\\statementepigraph@author{#1}%\n"
+		                   "}{%\n"
+		                   "  \\par\\nobreak\\nointerlineskip\\vspace{0.35em}%\n"
+		                   "  \\noindent\\rule{\\linewidth}{0.4pt}\\par\n"
+		                   "  \\ifx\\statementepigraph@author\\@empty\\else\n"
+		                   "    \\nointerlineskip\\vspace{0.4em}%\n"
+		                   "    \\raggedleft\\statementepigraph@author\\par\n"
+		                   "  \\fi\n"
+		                   "  \\end{minipage}\\par\n"
+		                   "  \\addvspace{\\medskipamount}%\n"
+		                   "}\n"
 		                   "\\makeatother\n"
 		                   "\\graphicspath{%1}\n")
 		        .arg(graphics);
