@@ -144,6 +144,7 @@ class DataWidget : public QWidget {
 
 	QList<DataGenerator::WrongSolution> wrongs;
 	QList<DataGenerator::TestPoint> testPoints;
+	QString testPointsSignature;
 
 	QList<DataGenerator::PlannedTest> plan;
 	QList<int> rowStates;

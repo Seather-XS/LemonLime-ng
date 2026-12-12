@@ -102,6 +102,17 @@ namespace {
 		return fallback;
 	}
 
+	QString testPointSignature(const DataGenerator::Options &options) {
+		QStringList parts;
+		parts.append(options.subtaskMode ? QStringLiteral("s") : QStringLiteral("n"));
+
+		for (int count : options.subtaskCases)
+			parts.append(QString::number(count));
+
+		parts.append(QString::number(options.caseCount));
+		return parts.join(QChar(','));
+	}
+
 	QString escapeCppLiteral(const QString &text) {
 		QString escaped = text;
 		escaped.replace(QChar('\\'), QStringLiteral("\\\\"));
@@ -880,9 +891,15 @@ void DataWidget::updateParameterState() {
 	setWrongControlsEnabled(task != nullptr && idle);
 
 	// Changing the number of test points invalidates every test point setting.
-	if (! loadingConfig && ! testPoints.isEmpty() &&
-	    testPoints.size() != DataGenerator::testPointCount(uiOptions()))
-		testPoints.clear();
+	if (! loadingConfig && ! testPoints.isEmpty()) {
+		const DataGenerator::Options current = uiOptions();
+
+		if (testPointSignature(current) != testPointsSignature ||
+		    testPoints.size() != DataGenerator::testPointCount(current)) {
+			testPoints.clear();
+			testPointsSignature.clear();
+		}
+	}
 
 	updateWrongTotals();
 	rebuildResultTable();
@@ -1495,12 +1512,21 @@ void DataWidget::modifyTestPointSettings() {
 	}
 
 	const int count = DataGenerator::testPointCount(options);
-	QList<QStringList> files;
-	files.fill(QStringList(), count);
+	const QString directory = task->getDirectoryName();
+	const QString separator = QDir::separator();
+	QList<QStringList> inputs;
+	QList<QStringList> outputs;
+	inputs.fill(QStringList(), count);
+	outputs.fill(QStringList(), count);
 
-	for (const DataGenerator::PlannedTest &test : tests)
-		if (! test.sample && test.groupIndex >= 0 && test.groupIndex < count)
-			files[test.groupIndex].append(test.fileName + options.inputSuffix);
+	for (const DataGenerator::PlannedTest &test : tests) {
+		if (test.sample || test.groupIndex < 0 || test.groupIndex >= count)
+			continue;
+
+		const QString path = directory + separator + QStringLiteral("data") + separator + test.fileName;
+		inputs[test.groupIndex].append(path + options.inputSuffix);
+		outputs[test.groupIndex].append(path + options.outputSuffix);
+	}
 
 	int timeLimit = task->getDefaultTimeLimit();
 
@@ -1512,13 +1538,14 @@ void DataWidget::modifyTestPointSettings() {
 	if (memoryLimit <= 0)
 		memoryLimit = settings ? settings->getDefaultMemoryLimit() : 128;
 
-	GeneratorConfigDialog dialog(this);
-	dialog.setTestPoints(files, timeLimit, memoryLimit, testPoints);
+	GeneratorConfigDialog dialog(settings, this);
+	dialog.setTestPoints(inputs, outputs, timeLimit, memoryLimit, testPoints);
 
 	if (dialog.exec() != QDialog::Accepted)
 		return;
 
 	testPoints = dialog.testPoints();
+	testPointsSignature = testPointSignature(options);
 	saveConfig();
 }
 
@@ -1734,7 +1761,8 @@ DataGenerator::Options DataWidget::uiOptions() const {
 	if (wrongThresholdSpin && ! wrongs.isEmpty())
 		options.wrongThreshold = wrongThresholdSpin->value();
 
-	if (testPoints.size() == DataGenerator::testPointCount(options))
+	if (testPoints.size() == DataGenerator::testPointCount(options) &&
+	    testPointSignature(options) == testPointsSignature)
 		options.testPoints = testPoints;
 
 	return options;
@@ -1792,9 +1820,12 @@ void DataWidget::loadConfigFor(Task *task) {
 	rebuildWrongTable();
 
 	testPoints = options.testPoints;
+	testPointsSignature = testPointSignature(options);
 
-	if (testPoints.size() != DataGenerator::testPointCount(options))
+	if (testPoints.size() != DataGenerator::testPointCount(options)) {
 		testPoints.clear();
+		testPointsSignature.clear();
+	}
 
 	loadingConfig = false;
 }

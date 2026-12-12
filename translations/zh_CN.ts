@@ -6210,78 +6210,8 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location filename="../src/generatorconfigdialog.cpp"/>
-        <source>Test Point</source>
-        <translation>测试点</translation>
-    </message>
-    <message>
-        <location filename="../src/generatorconfigdialog.cpp"/>
-        <source>Time Limit (ms)</source>
-        <translation>时间限制 (ms)</translation>
-    </message>
-    <message>
-        <location filename="../src/generatorconfigdialog.cpp"/>
-        <source>Memory Limit (MiB)</source>
-        <translation>空间限制 (MiB)</translation>
-    </message>
-    <message>
-        <location filename="../src/generatorconfigdialog.cpp"/>
-        <source>Score</source>
-        <translation>分值</translation>
-    </message>
-    <message>
-        <location filename="../src/generatorconfigdialog.cpp"/>
         <source>Modify</source>
-        <translation>修改</translation>
-    </message>
-    <message>
-        <location filename="../src/generatorconfigdialog.cpp"/>
-        <source>Reset</source>
-        <translation>重置</translation>
-    </message>
-    <message>
-        <location filename="../src/generatorconfigdialog.cpp"/>
-        <source>Restore the default time limit, memory limit, and score of every test point.</source>
-        <translation>将每个测试点的时间限制、空间限制和分值恢复为默认值。</translation>
-    </message>
-    <message>
-        <location filename="../src/generatorconfigdialog.cpp"/>
-        <source>#%1</source>
-        <translation>#%1</translation>
-    </message>
-    <message>
-        <location filename="../src/generatorconfigdialog.cpp"/>
-        <source>Test point %1</source>
-        <translation>测试点 %1</translation>
-    </message>
-    <message>
-        <location filename="../src/generatorconfigdialog.cpp"/>
-        <source>Test point %1:\n%2</source>
-        <translation>测试点 %1：\n%2</translation>
-    </message>
-    <message>
-        <location filename="../src/generatorconfigdialog.cpp"/>
-        <source>Total Score: %1</source>
-        <translation>总分：%1</translation>
-    </message>
-    <message>
-        <location filename="../src/generatorconfigdialog.cpp"/>
-        <source>Modify %1 Test Points</source>
-        <translation>修改 %1 个测试点</translation>
-    </message>
-    <message>
-        <location filename="../src/generatorconfigdialog.cpp"/>
-        <source>Modify Test Point</source>
-        <translation>修改测试点</translation>
-    </message>
-    <message>
-        <location filename="../src/generatorconfigdialog.cpp"/>
-        <source>Time Limit</source>
-        <translation>时间限制</translation>
-    </message>
-    <message>
-        <location filename="../src/generatorconfigdialog.cpp"/>
-        <source>Memory Limit</source>
-        <translation>空间限制</translation>
+        <translation>修改选中</translation>
     </message>
 </context>
 </TS>

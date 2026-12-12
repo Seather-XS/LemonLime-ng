@@ -10,17 +10,22 @@
 #include <QDialog>
 #include <QStringList>
 
-class QLabel;
+class ExtTestCaseTable;
 class QPushButton;
-class QTableWidget;
+class Settings;
+class Task;
 
+// Shows the planned test points in the style of the advanced test case modifier.
+// Only the time limit, memory limit, and score can be changed; the order and the
+// files of the test points are fixed by the generator settings.
 class GeneratorConfigDialog : public QDialog {
 	Q_OBJECT
 
   public:
-	explicit GeneratorConfigDialog(QWidget *parent = nullptr);
+	explicit GeneratorConfigDialog(const Settings *settings, QWidget *parent = nullptr);
 
-	void setTestPoints(const QList<QStringList> &fileNames, int defaultTimeLimit, int defaultMemoryLimit,
+	void setTestPoints(const QList<QStringList> &inputFiles, const QList<QStringList> &outputFiles,
+	                   int defaultTimeLimit, int defaultMemoryLimit,
 	                   const QList<DataGenerator::TestPoint> &testPoints);
 	QList<DataGenerator::TestPoint> testPoints() const;
 
@@ -31,26 +36,23 @@ class GeneratorConfigDialog : public QDialog {
 	void buildUi();
 	void retranslate();
 	void assignSettings(const QList<DataGenerator::TestPoint> &testPoints);
-	void fillRows();
-	void updateSummary();
+	void rebuildTable();
+	void modifySelected();
 	void updateButtons();
-	QList<int> selectedRows() const;
-	bool editTestPoint(DataGenerator::TestPoint *value, int count);
 
   private slots:
-	void modifySelected();
-	void resetAll();
-	void modifyClicked();
-	void modifyDoubleClicked();
+	void whenSelectionChanged();
 
   private:
-	QList<QStringList> rowFiles;
+	const Settings *editSettings{};
+
+	QList<QStringList> inputFiles;
+	QList<QStringList> outputFiles;
 	int defaultTimeLimit{1000};
 	int defaultMemoryLimit{128};
 	QList<DataGenerator::TestPoint> settings;
 
-	QTableWidget *table{};
+	Task *displayTask{};
+	ExtTestCaseTable *table{};
 	QPushButton *modifyButton{};
-	QPushButton *resetButton{};
-	QLabel *summaryLabel{};
 };

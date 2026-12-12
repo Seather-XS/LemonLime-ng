@@ -6174,78 +6174,8 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location filename="../src/generatorconfigdialog.cpp"/>
-        <source>Test Point</source>
-        <translation>Test Point</translation>
-    </message>
-    <message>
-        <location filename="../src/generatorconfigdialog.cpp"/>
-        <source>Time Limit (ms)</source>
-        <translation>Time Limit (ms)</translation>
-    </message>
-    <message>
-        <location filename="../src/generatorconfigdialog.cpp"/>
-        <source>Memory Limit (MiB)</source>
-        <translation>Memory Limit (MiB)</translation>
-    </message>
-    <message>
-        <location filename="../src/generatorconfigdialog.cpp"/>
-        <source>Score</source>
-        <translation>Score</translation>
-    </message>
-    <message>
-        <location filename="../src/generatorconfigdialog.cpp"/>
         <source>Modify</source>
         <translation>Modify</translation>
-    </message>
-    <message>
-        <location filename="../src/generatorconfigdialog.cpp"/>
-        <source>Reset</source>
-        <translation>Reset</translation>
-    </message>
-    <message>
-        <location filename="../src/generatorconfigdialog.cpp"/>
-        <source>Restore the default time limit, memory limit, and score of every test point.</source>
-        <translation>Restore the default time limit, memory limit, and score of every test point.</translation>
-    </message>
-    <message>
-        <location filename="../src/generatorconfigdialog.cpp"/>
-        <source>#%1</source>
-        <translation>#%1</translation>
-    </message>
-    <message>
-        <location filename="../src/generatorconfigdialog.cpp"/>
-        <source>Test point %1</source>
-        <translation>Test point %1</translation>
-    </message>
-    <message>
-        <location filename="../src/generatorconfigdialog.cpp"/>
-        <source>Test point %1:\n%2</source>
-        <translation>Test point %1:\n%2</translation>
-    </message>
-    <message>
-        <location filename="../src/generatorconfigdialog.cpp"/>
-        <source>Total Score: %1</source>
-        <translation>Total Score: %1</translation>
-    </message>
-    <message>
-        <location filename="../src/generatorconfigdialog.cpp"/>
-        <source>Modify %1 Test Points</source>
-        <translation>Modify %1 Test Points</translation>
-    </message>
-    <message>
-        <location filename="../src/generatorconfigdialog.cpp"/>
-        <source>Modify Test Point</source>
-        <translation>Modify Test Point</translation>
-    </message>
-    <message>
-        <location filename="../src/generatorconfigdialog.cpp"/>
-        <source>Time Limit</source>
-        <translation>Time Limit</translation>
-    </message>
-    <message>
-        <location filename="../src/generatorconfigdialog.cpp"/>
-        <source>Memory Limit</source>
-        <translation>Memory Limit</translation>
     </message>
 </context>
 </TS>
