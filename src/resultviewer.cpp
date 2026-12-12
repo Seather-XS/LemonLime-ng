@@ -25,10 +25,70 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QPainter>
+#include <QStyledItemDelegate>
 #include <QtGlobal>
 #include <algorithm>
 
 #define LEMON_MODULE_NAME "ResultViewer"
+
+namespace {
+	// The Windows 11 style paints item backgrounds as rounded boxes and replaces the score
+	// colour with the highlight fill when a cell is selected. Lemon keeps the score colours
+	// and washes the whole selection with translucent white instead, so this delegate draws
+	// the square background itself and lets Qt paint the text on top.
+	class SquareScoreDelegate : public QStyledItemDelegate {
+	  public:
+		using QStyledItemDelegate::QStyledItemDelegate;
+
+		void paint(QPainter *painter, const QStyleOptionViewItem &option,
+		           const QModelIndex &index) const override {
+			const QBrush background = index.data(Qt::BackgroundRole).value<QBrush>();
+			const bool hasBackground = background.style() != Qt::NoBrush;
+			const bool selected = option.state & QStyle::State_Selected;
+
+			QStyleOptionViewItem textOption = option;
+
+			if (selected) {
+				const QColor base = hasBackground ? background.color()
+				                                 : option.palette.color(QPalette::Base);
+				painter->fillRect(option.rect, base);
+				painter->fillRect(option.rect, selectionWash(option.palette, base));
+				textOption.palette.setColor(QPalette::Text,
+				                            option.palette.color(QPalette::HighlightedText));
+				textOption.state &= ~QStyle::State_Selected;
+			} else if (hasBackground) {
+				painter->fillRect(option.rect, background);
+			}
+
+			if (hasBackground)
+				textOption.state &= ~QStyle::State_MouseOver;
+
+			QStyledItemDelegate::paint(painter, textOption, index);
+		}
+
+	  protected:
+		void initStyleOption(QStyleOptionViewItem *option, const QModelIndex &index) const override {
+			QStyledItemDelegate::initStyleOption(option, index);
+			// paint() has already filled the square background; letting the base
+			// implementation restore the item brush would cover the selection wash.
+			option->backgroundBrush = QBrush(Qt::NoBrush);
+		}
+
+	  private:
+		static QColor selectionWash(const QPalette &palette, const QColor &base) {
+			if (base.lightness() < 128) {
+				QColor wash(Qt::white);
+				wash.setAlpha(15);
+				return wash;
+			}
+
+			QColor wash = palette.highlight().color();
+			wash.setAlpha(72);
+			return wash;
+		}
+	};
+} // namespace
 
 static bool shouldApplyDarkFrame() {
 	const QPalette &defaultPalette = QApplication::palette();
@@ -37,6 +97,7 @@ static bool shouldApplyDarkFrame() {
 }
 
 ResultViewer::ResultViewer(QWidget *parent) : QTableWidget(parent) {
+	setItemDelegate(new SquareScoreDelegate(this));
 	curContest = nullptr;
 	deleteContestantAction = new QAction(tr("Delete"), this);
 	detailInformationAction = new QAction(tr("Details"), this);

@@ -95,6 +95,8 @@ class Task : public QObject {
 	void copyTo(Task *);
 
 	void prepareInteraction();
+	void prepareSpecialJudge();
+	static QString specialJudgeTemplate();
 
 	void refreshCompilerConfiguration(Settings *);
 	int getTotalTimeLimit() const;

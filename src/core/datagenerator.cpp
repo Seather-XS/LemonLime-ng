@@ -1368,6 +1368,7 @@ bool DataGenerator::run(const Options &options, Result *result) {
 				inputDetail = tr("Wrote %1 (%2 bytes).").arg(inputName).arg(inputData.size());
 			}
 
+			emit fileFinished(index, InputStage, true, inputDetail);
 			stage = OutputStage;
 
 			if (attempt == 0)
@@ -1513,7 +1514,6 @@ bool DataGenerator::run(const Options &options, Result *result) {
 		continue;
 	}
 
-	emit fileFinished(index, InputStage, true, inputDetail);
 	emit fileFinished(index, OutputStage, true, outputDetail);
 
 	if (test.sample) {

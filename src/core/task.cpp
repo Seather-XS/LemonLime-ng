@@ -19,6 +19,44 @@
 #include <QDir>
 #include <QFile>
 #include <QJsonObject>
+#include <QRandomGenerator>
+#include <QTextStream>
+
+namespace {
+	QString identifier(const QString &text) {
+		QString result;
+
+		for (const QChar &character : text) {
+			if (character.isLetterOrNumber())
+				result.append(character);
+			else
+				result.append(QLatin1Char('_'));
+		}
+
+		return result;
+	}
+
+	QString randomToken() {
+		const QString characters = QStringLiteral("0123456789abcdefghijklmnopqrstuvwxyz");
+		QString token;
+
+		for (int i = 0; i < 32; i++)
+			token.append(characters.at(QRandomGenerator::global()->bounded(characters.size())));
+
+		return token;
+	}
+
+	bool writeTextFile(const QString &path, const QString &text) {
+		QFile file(path);
+
+		if (! file.open(QIODevice::WriteOnly | QIODevice::Text))
+			return false;
+
+		QTextStream stream(&file);
+		stream << text;
+		return stream.status() == QTextStream::Ok;
+	}
+} // namespace
 
 Task::Task(QObject *parent, TaskType taskType, ComparisonMode comparisonMode, QString diffArguments,
            int realPrecision, bool standardInputCheck, bool standardOutputCheck, bool subFolderCheck)
@@ -205,17 +243,54 @@ void Task::prepareInteraction() {
 	const QString headerName = base + QStringLiteral(".h");
 	const QString graderName = base + QStringLiteral("_grader.cpp");
 
-	const QStringList files = {gradersAbs + sep + headerName, gradersAbs + sep + graderName};
+	const QString headerPath = gradersAbs + sep + headerName;
+	const QString graderPath = gradersAbs + sep + graderName;
+	const QString functionName = identifier(base).toLower();
+	const QString macroName = identifier(base).toUpper() + QStringLiteral("_H");
+	const QString secret1 = randomToken();
+	const QString secret2 = randomToken();
+	const QString secret3 = randomToken();
+	const QString namespaceName = identifier(base).toUpper() + QLatin1Char('_') + secret1;
 
-	for (const QString &path : files) {
-		if (QFile::exists(path))
-			continue;
+	const QString header =
+	    QStringLiteral("#ifndef %1\n"
+	                   "#define %1\n\n"
+	                   "void init(int c, int t);\n"
+	                   "long long %2(long long x, long long y);\n\n"
+	                   "#endif // %1\n")
+	        .arg(macroName, functionName);
 
-		QFile file(path);
+	const QString graderText =
+	    QStringLiteral("#include <bits/stdc++.h>\n"
+	                   "#include \"%1\"\n\n"
+	                   "namespace %2 {\n"
+	                   "    constexpr i64 mod = (1ll << 61) - 1;\n"
+	                   "    const std::string secret_out = %3;\n"
+	                   "    const std::string secret_wa = %4;\n"
+	                   "    std::ifstream fin(\"%5.in\");\n"
+	                   "    std::ofstream fout(\"%5.out\");\n\n"
+	                   "    void wrong() {\n"
+	                   "        fout << secret_wa << '\\n';\n"
+	                   "        exit(0);\n"
+	                   "    }\n\n"
+	                   "    int main() {\n"
+	                   "        fout << secret_out << '\\n';\n\n"
+	                   "        //TODO\n\n"
+	                   "        fout << secret_out << '\\n';\n"
+	                   "        return 0;\n"
+	                   "    }\n"
+	                   "}\n\n"
+	                   "signed main() {\n"
+	                   "    return %2::main();\n"
+	                   "}\n")
+	        .arg(headerName, namespaceName, QStringLiteral("\"%1\"").arg(secret2),
+	             QStringLiteral("\"%1\"").arg(secret3), functionName);
 
-		if (file.open(QIODevice::WriteOnly | QIODevice::Text))
-			file.close();
-	}
+	if (! QFile::exists(headerPath))
+		writeTextFile(headerPath, header);
+
+	if (! QFile::exists(graderPath))
+		writeTextFile(graderPath, graderText);
 
 	const QString gradersRel = base + sep + QStringLiteral("graders") + sep;
 
@@ -227,6 +302,34 @@ void Task::prepareInteraction() {
 
 	if (grader.isEmpty())
 		grader = gradersRel + graderName;
+}
+
+QString Task::specialJudgeTemplate() {
+	return QStringLiteral("#include \"testlib.h\"\n"
+	                      "#include <bits/stdc++.h>\n\n"
+	                      "int main(int argc, char **argv) {\n"
+	                      "    registerTestlibCmd(argc, argv);\n"
+	                      "    \n"
+	                      "    return 0;\n"
+	                      "}\n");
+}
+
+void Task::prepareSpecialJudge() {
+	const QString base = getDirectoryName();
+
+	if (base.isEmpty())
+		return;
+
+	const QString sep = QDir::separator();
+	const QString gradersAbs = Settings::dataPath() + base + sep + QStringLiteral("graders");
+	const QString name = QStringLiteral("e_%1.cpp").arg(base);
+	const QString path = gradersAbs + sep + name;
+	QDir().mkpath(gradersAbs);
+
+	if (! QFile::exists(path))
+		writeTextFile(path, specialJudgeTemplate());
+
+	specialJudge = base + sep + QStringLiteral("graders") + sep + name;
 }
 
 void Task::refreshCompilerConfiguration(Settings *settings) {

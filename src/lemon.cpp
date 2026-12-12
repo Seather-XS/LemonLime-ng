@@ -21,6 +21,7 @@
 #include "core/contest.h"
 #include "core/contestant.h"
 #include "core/datagenerator.h"
+#include "core/daystorage.h"
 #include "core/task.h"
 #include "core/testcase.h"
 #include "datawidget.h"
@@ -53,6 +54,41 @@
 #define LEMON_MODULE_NAME "Lemon"
 
 namespace {
+bool copyOrRenameFile(const QString &source, const QString &target) {
+	if (source.isEmpty() || target.isEmpty())
+		return false;
+
+	const QString sourceAbsolute = QFileInfo(source).absoluteFilePath();
+	const QString targetAbsolute = QFileInfo(target).absoluteFilePath();
+
+	if (sourceAbsolute == targetAbsolute)
+		return QFileInfo::exists(targetAbsolute);
+
+	if (! QFileInfo::exists(sourceAbsolute))
+		return false;
+
+	QDir().mkpath(QFileInfo(targetAbsolute).absolutePath());
+
+	if (QFile::exists(targetAbsolute) && ! QFile::remove(targetAbsolute))
+		return false;
+
+	if (QFile::rename(sourceAbsolute, targetAbsolute))
+		return true;
+
+	if (! QFile::copy(sourceAbsolute, targetAbsolute))
+		return false;
+
+	QFile::remove(sourceAbsolute);
+	return true;
+}
+
+bool installGraderFile(const QString &source, const QString &taskName,
+                       const QString &targetName) {
+	const QString target =
+	    Settings::dataPath() + Settings::graderFilePath(taskName, targetName);
+	return copyOrRenameFile(source, target);
+}
+
 auto writeDataFile(const QString &path, const QByteArray &data) -> bool {
 	const QFileInfo info(path);
 
@@ -780,20 +816,20 @@ void LemonLime::saveContest(const QString &fileName) {
 		return;
 	}
 
-	QFile file(target);
+	QApplication::setOverrideCursor(Qt::WaitCursor);
+	QString error;
+	const bool saved = DayStorage::save(target, curContest, &error);
+	QApplication::restoreOverrideCursor();
 
-	if (! file.open(QFile::WriteOnly)) {
-		QMessageBox::warning(this, tr("Error"), tr("Cannot open file %1").arg(target), QMessageBox::Close);
+	if (! saved) {
+		QMessageBox::warning(this, tr("Error"),
+		                     error.isEmpty() ? tr("Cannot save file %1").arg(target) : error,
+		                     QMessageBox::Close);
 		ui->statusBar->showMessage(tr("Save Failed"), 1000);
 		WARN(target, "Save Failed");
 		return;
 	}
 
-	QApplication::setOverrideCursor(Qt::WaitCursor);
-	QJsonObject out;
-	curContest->writeToJson(out);
-	file.write(QJsonDocument(out).toJson(QJsonDocument::Compact));
-	QApplication::restoreOverrideCursor();
 	ui->statusBar->showMessage(tr("Saved"), 1000);
 }
 
@@ -861,10 +897,17 @@ void LemonLime::migrateLayout() {
 	const QString newData = QStringLiteral("problem");
 	const QString newSource = QStringLiteral("answers");
 
-	if (QDir(oldSource).exists() && ! QDir(newSource).exists())
-		QDir().rename(oldSource, newSource);
+	if (QDir(oldSource).exists()) {
+		if (! QDir(newSource).exists())
+			QDir().rename(oldSource, newSource);
+		else {
+			QDir().mkpath(newSource);
+			copyPath(oldSource, newSource);
+			removePath(oldSource);
+		}
+	}
 
-	if (QDir(oldData).exists() && ! QDir(newData).exists()) {
+	if (QDir(oldData).exists()) {
 		QDir().mkpath(newData);
 
 		for (const QFileInfo &fi : QDir(oldData).entryInfoList(QDir::NoDotAndDotDot | QDir::AllEntries)) {
@@ -874,9 +917,13 @@ void LemonLime::migrateLayout() {
 				QDir().mkpath(target);
 
 				for (const QFileInfo &f : QDir(fi.absoluteFilePath()).entryInfoList(QDir::Files))
-					QFile::copy(f.absoluteFilePath(), target + QDir::separator() + f.fileName());
+					if (! QFile::exists(target + QDir::separator() + f.fileName()))
+						QFile::copy(f.absoluteFilePath(), target + QDir::separator() + f.fileName());
 			} else {
-				QFile::copy(fi.absoluteFilePath(), newData + QDir::separator() + fi.fileName());
+				const QString target = newData + QDir::separator() + fi.fileName();
+
+				if (! QFile::exists(target))
+					QFile::copy(fi.absoluteFilePath(), target);
 			}
 		}
 
@@ -923,75 +970,28 @@ void LemonLime::loadDay(const QString &filePath) {
 		curFile.clear();
 	};
 
-	QFile file(filePath);
+	QApplication::setOverrideCursor(Qt::WaitCursor);
+	loaded->setSettings(settings);
+	QString error;
+	bool migrated = false;
+	const bool loadedOk = DayStorage::load(filePath, loaded, &error, &migrated);
+	QApplication::restoreOverrideCursor();
 
-	if (! file.open(QFile::ReadOnly)) {
-		QMessageBox::warning(this, tr("Error"), tr("Cannot open file %1").arg(name), QMessageBox::Close);
+	if (! loadedOk) {
+		QMessageBox::warning(this, tr("Error"),
+		                     error.isEmpty() ? tr("File %1 is broken").arg(name) : error,
+		                     QMessageBox::Close);
 		abort();
 		return;
 	}
-	if (file.peek(3).startsWith(QByteArrayLiteral("\xEF\xBB\xBF")))
-		file.seek(3);
-	char firstChar;
-	file.peek(&firstChar, 1);
-	if (firstChar == '[' || firstChar == '{') {
-		QJsonParseError parseError;
-		QJsonObject inObj(QJsonDocument::fromJson(file.readAll(), &parseError).object());
-		if (parseError.error != 0) {
-			QMessageBox::warning(this, tr("Error"),
-			                     tr("File %1 is broken").arg(name) + "\n" + parseError.errorString() +
-			                         "at position" + QString("%1").arg(parseError.offset),
-			                     QMessageBox::Close);
-			abort();
-			return;
-		}
-		QApplication::setOverrideCursor(Qt::WaitCursor);
-		loaded->setSettings(settings);
-		if (loaded->readFromJson(inObj) == -1) {
-			QApplication::restoreOverrideCursor();
-			QMessageBox::warning(this, tr("Error"), tr("File %1 is broken").arg(name), QMessageBox::Close);
-			abort();
-			return;
-		}
-	} else {
-		QDataStream _in(&file);
-		unsigned checkNumber = 0;
-		_in >> checkNumber;
 
-		if (checkNumber != unsigned(MagicNumber)) {
-			QMessageBox::warning(this, tr("Error"), tr("File %1 is broken").arg(name), QMessageBox::Close);
-			abort();
-			return;
-		}
-
-		quint16 checksum = 0;
-		int len = 0;
-		_in >> checksum >> len;
-		char *raw = new char[len];
-		_in.readRawData(raw, len);
-
-		if (qChecksum(QByteArrayView(raw, static_cast<uint>(len))) != checksum) {
-			delete[] raw;
-			QMessageBox::warning(this, tr("Error"), tr("File %1 is broken").arg(name), QMessageBox::Close);
-			abort();
-			return;
-		}
-
-		QByteArray data(raw, len);
-		delete[] raw;
-		data = qUncompress(data);
-		QDataStream in(data);
-		QApplication::setOverrideCursor(Qt::WaitCursor);
-		loaded->setSettings(settings);
-		loaded->readFromStream(in);
-	}
-
-	file.close();
 	curContest = loaded;
 	const QString absolutePath = QFileInfo(filePath).absoluteFilePath();
 	curFile = absolutePath;
 	QDir::setCurrent(QFileInfo(absolutePath).path());
 	migrateLayout();
+	if (migrated)
+		ui->statusBar->showMessage(tr("Legacy contest format migrated"), 3000);
 	QDir().mkdir(Settings::dataPath());
 	QDir().mkdir(Settings::sourcePath());
 	QDir().mkdir(Settings::importPath());
@@ -1221,25 +1221,25 @@ void LemonLime::addTaskWithScoreScale(const QString &title,
 
 	newTask->setComparisonMode(comparisonMode);
 
-	if (comparisonMode == Task::TestlibSpecialJudgeMode && ! checkerSource.isEmpty())
-		newTask->setSpecialJudge(Settings::graderFilePath(title, QFileInfo(checkerSource).fileName()));
+	if (comparisonMode == Task::TestlibSpecialJudgeMode) {
+		if (! checkerSource.isEmpty())
+			installGraderFile(checkerSource, title, QStringLiteral("e_%1.cpp").arg(title));
+
+		newTask->prepareSpecialJudge();
+	}
 
 	if (taskType == Task::AnswersOnly) {
 		newTask->setTaskType(Task::AnswersOnly);
 	} else if (taskType == Task::Interaction) {
 		newTask->setTaskType(Task::Interaction);
 
-		if (! interactorSource.isEmpty()) {
-			const QString name = QFileInfo(interactorSource).fileName();
-			newTask->setInteractor(Settings::graderFilePath(title, name));
-			newTask->setInteractorName(name);
-		}
+		if (! interactorSource.isEmpty())
+			installGraderFile(interactorSource, title, title + QStringLiteral(".h"));
 
 		if (! graderSource.isEmpty())
-			newTask->setGrader(Settings::graderFilePath(title, QFileInfo(graderSource).fileName()));
+			installGraderFile(graderSource, title, title + QStringLiteral("_grader.cpp"));
 
-		if (interactorSource.isEmpty() || graderSource.isEmpty())
-			newTask->prepareInteraction();
+		newTask->prepareInteraction();
 	}
 
 	int scorePer = sumScore / testCases.size();
@@ -1367,37 +1367,6 @@ void LemonLime::addTasksAction() {
 			const QString graderSource = dialog->getGraderSource(i);
 			const QString checkerSource = dialog->getCheckerSource(i);
 
-			QStringList gradersFiles;
-
-			if (taskType == Task::Interaction)
-				gradersFiles << interactorSource << graderSource;
-
-			if (comparisonMode == Task::TestlibSpecialJudgeMode)
-				gradersFiles << checkerSource;
-
-			if (! gradersFiles.isEmpty()) {
-				const QString gradersDir = Settings::dataPath() + Settings::gradersPath(taskName);
-				QDir().mkpath(gradersDir);
-
-				for (const QString &source : gradersFiles) {
-					if (source.isEmpty() || ! QFile::exists(source))
-						continue;
-
-					const QString target = gradersDir + QFileInfo(source).fileName();
-
-					if (QFileInfo(source).absoluteFilePath() == QFileInfo(target).absoluteFilePath())
-						continue;
-
-					if (QFile::exists(target))
-						QFile::remove(target);
-
-					if (! QFile::rename(source, target)) {
-						QFile::copy(source, target);
-						QFile::remove(source);
-					}
-				}
-			}
-
 			addTaskWithScoreScale(taskName, testCases[i], dialog->getFullScore(i), dialog->getTimeLimit(i),
 			                      dialog->getMemoryLimit(i), taskType, comparisonMode, interactorSource,
 			                      graderSource, checkerSource);
@@ -1438,13 +1407,14 @@ void LemonLime::addProblemTasksAction() {
 		QString name;
 		Task *task{nullptr};
 		QList<std::pair<QString, QString>> cases;
-		bool interaction{false};
+		Task::TaskType taskType{Task::Traditional};
+		Task::ComparisonMode comparisonMode{Task::IgnoreSpacesMode};
 		QString interactorSource;
 		QString graderSource;
+		QString checkerSource;
 	};
 
-	QList<PendingTask> newTasks;
-	QList<PendingTask> extendedTasks;
+	QList<PendingTask> pendingTasks;
 	const QStringList taskDirs =
 	    QDir(Settings::dataPath()).entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
 
@@ -1474,128 +1444,157 @@ void LemonLime::addProblemTasksAction() {
 		PendingTask pending;
 		pending.name = taskName;
 		pending.task = tasksByDir.value(taskName.toLower(), nullptr);
+		pending.cases = cases;
 
-		if (! pending.task) {
-			pending.interactorSource =
+		const auto resolveStored = [](const QString &stored) {
+			return stored.isEmpty() ? QString()
+			                        : QFileInfo(Settings::dataPath() + stored).absoluteFilePath();
+		};
+
+		if (pending.task) {
+			pending.taskType = pending.task->getTaskType();
+			pending.comparisonMode = pending.task->getComparisonMode();
+
+			if (pending.taskType == Task::Interaction) {
+				pending.interactorSource = resolveStored(pending.task->getInteractor());
+				pending.graderSource = resolveStored(pending.task->getGrader());
+			}
+
+			if (pending.comparisonMode == Task::TestlibSpecialJudgeMode)
+				pending.checkerSource = resolveStored(pending.task->getSpecialJudge());
+		} else {
+			const QString header =
 			    QFileInfo(Settings::dataPath() +
 			              Settings::graderFilePath(taskName, taskName + QStringLiteral(".h")))
 			        .absoluteFilePath();
-			pending.graderSource =
+			const QString grader =
 			    QFileInfo(Settings::dataPath() +
-			              Settings::graderFilePath(taskName, taskName + QStringLiteral("_grader.cpp")))
+			              Settings::graderFilePath(taskName,
+			                                       taskName + QStringLiteral("_grader.cpp")))
 			        .absoluteFilePath();
-			pending.interaction = QFileInfo::exists(pending.interactorSource) &&
-			                      QFileInfo::exists(pending.graderSource);
-			pending.cases = cases;
-			newTasks.append(pending);
-			continue;
+
+			if (QFileInfo::exists(header) && QFileInfo::exists(grader)) {
+				pending.taskType = Task::Interaction;
+				pending.interactorSource = header;
+				pending.graderSource = grader;
+			}
 		}
 
-		QSet<QString> configured;
-
-		for (auto *testCase : pending.task->getTestCaseList())
-			for (const QString &input : testCase->getInputFiles())
-				configured.insert(QDir::cleanPath(QDir::fromNativeSeparators(input)));
-
-		for (const auto &item : cases) {
-			const QString input = taskName + QDir::separator() + QStringLiteral("data") +
-			                      QDir::separator() + item.first;
-
-			if (configured.contains(QDir::cleanPath(QDir::fromNativeSeparators(input))))
-				continue;
-
-			configured.insert(QDir::cleanPath(QDir::fromNativeSeparators(input)));
-			pending.cases.append(item);
-		}
-
-		if (! pending.cases.isEmpty())
-			extendedTasks.append(pending);
+		pendingTasks.append(pending);
 	}
 
-	if (newTasks.isEmpty() && extendedTasks.isEmpty()) {
+	if (pendingTasks.isEmpty()) {
 		QMessageBox::information(this, tr("Configure Tasks from problem/"),
 		                         tr("No task or data file needs to be added."));
 		return;
 	}
 
-	AddTaskDialog *dialog = nullptr;
+	auto *dialog = new AddTaskDialog(this);
+	dialog->setSourceRoot(QDir(Settings::dataPath()).absolutePath());
+	dialog->resize(dialog->sizeHint());
 
-	if (! newTasks.isEmpty()) {
-		dialog = new AddTaskDialog(this);
-		dialog->setSourceRoot(QDir(Settings::dataPath()).absolutePath());
-		dialog->resize(dialog->sizeHint());
-
-		for (int i = 0; i < newTasks.size(); i++) {
-			dialog->addTask(newTasks[i].name, qMax(100, newTasks[i].cases.size()),
-			                settings->getDefaultTimeLimit(), settings->getDefaultMemoryLimit());
-
-			if (newTasks[i].interaction)
-				dialog->setTaskConfiguration(i, Task::Interaction, Task::IgnoreSpacesMode,
-				                             newTasks[i].interactorSource, newTasks[i].graderSource,
-				                             QString());
-		}
-
-		if (dialog->exec() != QDialog::Accepted) {
-			delete dialog;
-			return;
-		}
+	for (int i = 0; i < pendingTasks.size(); i++) {
+		const PendingTask &pending = pendingTasks[i];
+		dialog->addTask(pending.name, qMax(100, pending.cases.size()),
+		                settings->getDefaultTimeLimit(), settings->getDefaultMemoryLimit());
+		dialog->setTaskConfiguration(i, pending.taskType, pending.comparisonMode,
+		                             pending.interactorSource, pending.graderSource,
+		                             pending.checkerSource);
 	}
 
-	QStringList addedTasks;
-	QMap<QString, int> addedCases;
+	if (dialog->exec() != QDialog::Accepted) {
+		delete dialog;
+		return;
+	}
 
-	for (int i = 0; i < newTasks.size(); i++) {
-		addTaskWithScoreScale(newTasks[i].name, newTasks[i].cases, dialog->getFullScore(i),
-		                      dialog->getTimeLimit(i), dialog->getMemoryLimit(i), dialog->getTaskType(i),
-		                      dialog->getComparisonMode(i), dialog->getInteractorSource(i),
-		                      dialog->getGraderSource(i), dialog->getCheckerSource(i));
+	QStringList configuredTasks;
+	QMap<QString, int> configuredCases;
 
-		Task *created = curContest->getTaskList().last();
-		created->setDefaultTimeLimit(dialog->getTimeLimit(i));
-		created->setDefaultMemoryLimit(dialog->getMemoryLimit(i));
-		addedTasks.append(newTasks[i].name);
+	for (int i = 0; i < pendingTasks.size(); i++) {
+		const PendingTask &pending = pendingTasks[i];
+		const Task::TaskType taskType = dialog->getTaskType(i);
+		const Task::ComparisonMode comparisonMode = dialog->getComparisonMode(i);
+		const QString interactorSource = dialog->getInteractorSource(i);
+		const QString graderSource = dialog->getGraderSource(i);
+		const QString checkerSource = dialog->getCheckerSource(i);
+		Task *task = pending.task;
+		const bool newTask = ! task;
+
+		if (! task) {
+			addTaskWithScoreScale(pending.name, pending.cases, dialog->getFullScore(i),
+			                      dialog->getTimeLimit(i), dialog->getMemoryLimit(i), taskType,
+			                      comparisonMode, interactorSource, graderSource, checkerSource);
+			task = curContest->getTaskList().last();
+		} else {
+			while (! task->getTestCaseList().isEmpty())
+				task->deleteTestCase(0);
+
+			task->setProblemTitle(pending.name);
+			task->setSourceFileName(pending.name);
+			task->setInputFileName(pending.name + QStringLiteral(".in"));
+			task->setOutputFileName(pending.name + QStringLiteral(".out"));
+			task->setTaskType(taskType);
+			task->setComparisonMode(comparisonMode);
+			task->setAnswerFileExtension(settings->getDefaultOutputFileExtension());
+			task->setInteractor(QString());
+			task->setInteractorName(QString());
+			task->setGrader(QString());
+			task->setSpecialJudge(QString());
+
+			if (taskType == Task::Interaction) {
+				if (! interactorSource.isEmpty())
+					installGraderFile(interactorSource, pending.name, pending.name + QStringLiteral(".h"));
+
+				if (! graderSource.isEmpty())
+					installGraderFile(graderSource, pending.name,
+					                 pending.name + QStringLiteral("_grader.cpp"));
+
+				task->prepareInteraction();
+			}
+
+			if (comparisonMode == Task::TestlibSpecialJudgeMode) {
+				if (! checkerSource.isEmpty())
+					installGraderFile(checkerSource, pending.name,
+					                 QStringLiteral("e_%1.cpp").arg(pending.name));
+
+				task->prepareSpecialJudge();
+			}
+		}
+
+		task->setDefaultTimeLimit(dialog->getTimeLimit(i));
+		task->setDefaultMemoryLimit(dialog->getMemoryLimit(i));
+
+		if (! newTask) {
+			const int scorePer = dialog->getFullScore(i) / pending.cases.size();
+			const int scoreLoss = dialog->getFullScore(i) - scorePer * pending.cases.size();
+
+			for (int j = 0; j < pending.cases.size(); j++) {
+				auto *testCase = new TestCase;
+				testCase->setFullScore(scorePer + static_cast<int>(j < scoreLoss));
+				testCase->setTimeLimit(dialog->getTimeLimit(i));
+				testCase->setMemoryLimit(dialog->getMemoryLimit(i));
+				testCase->addSingleCase(pending.name + QDir::separator() + QStringLiteral("data") +
+				                            QDir::separator() + pending.cases[j].first,
+				                        pending.name + QDir::separator() + QStringLiteral("data") +
+				                            QDir::separator() + pending.cases[j].second);
+				task->addTestCase(testCase);
+			}
+		}
+
+		configuredTasks.append(pending.name);
+		configuredCases.insert(pending.name, pending.cases.size());
 	}
 
 	delete dialog;
 
-	for (const auto &pending : extendedTasks) {
-		int score = settings->getDefaultFullScore();
-		int timeLimit = pending.task->getDefaultTimeLimit() > 0 ? pending.task->getDefaultTimeLimit()
-		                                                        : settings->getDefaultTimeLimit();
-		int memoryLimit = pending.task->getDefaultMemoryLimit() > 0
-		                      ? pending.task->getDefaultMemoryLimit()
-		                      : settings->getDefaultMemoryLimit();
-
-		if (! pending.task->getTestCaseList().isEmpty()) {
-			const TestCase *last = pending.task->getTestCaseList().last();
-			score = last->getFullScore();
-			timeLimit = last->getTimeLimit();
-			memoryLimit = last->getMemoryLimit();
-		}
-
-		for (const auto &item : pending.cases) {
-			auto *testCase = new TestCase;
-			testCase->setFullScore(score);
-			testCase->setTimeLimit(timeLimit);
-			testCase->setMemoryLimit(memoryLimit);
-			testCase->addSingleCase(pending.name + QDir::separator() + QStringLiteral("data") +
-			                            QDir::separator() + item.first,
-			                        pending.name + QDir::separator() + QStringLiteral("data") +
-			                            QDir::separator() + item.second);
-			pending.task->addTestCase(testCase);
-		}
-
-		addedCases.insert(pending.name, static_cast<int>(pending.cases.size()));
-	}
-
 	ui->summary->setContest(curContest);
 	QStringList lines;
 
-	if (! addedTasks.isEmpty())
-		lines.append(tr("Added tasks: %1").arg(addedTasks.join(QStringLiteral(", "))));
+	if (! configuredTasks.isEmpty())
+		lines.append(tr("Configured tasks: %1").arg(configuredTasks.join(QStringLiteral(", "))));
 
-	for (auto it = addedCases.constBegin(); it != addedCases.constEnd(); ++it)
-		lines.append(tr("Added %1 test case(s) to %2").arg(it.value()).arg(it.key()));
+	for (auto it = configuredCases.constBegin(); it != configuredCases.constEnd(); ++it)
+		lines.append(tr("Configured %1 test case(s) for %2").arg(it.value()).arg(it.key()));
 
 	QMessageBox::information(this, tr("Configure Tasks from problem/"), lines.join(QChar('\n')));
 }
@@ -1735,7 +1734,7 @@ bool LemonLime::createDay(const QString &title, const QString &fileName) {
 
 	DayEntry entry;
 	entry.title = title;
-	entry.file = fileName + QStringLiteral("/") + fileName + QStringLiteral(".conf");
+	entry.file = fileName + QStringLiteral("/day.conf");
 
 	if (! QDir::setCurrent(dayDir)) {
 		QMessageBox::warning(this, tr("Error"),

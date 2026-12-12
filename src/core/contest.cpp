@@ -637,7 +637,8 @@ void Contest::writeToJson(QJsonObject &out) {
 
 	WRITE_JSON(out, contestants);
 }
-int Contest::readFromJson(const QJsonObject &in) {
+
+int Contest::readMetadataFromJson(const QJsonObject &in) {
 	QString version;
 
 	if (READ_JSON(in, version) != -1) {
@@ -670,18 +671,10 @@ int Contest::readFromJson(const QJsonObject &in) {
 	// Older files have no flag: a saved name means it was set, an empty one was never touched.
 	statementPdfNameSet =
 	    in.value(QStringLiteral("statementPdfNameSet")).toBool(! statementPdfName.trimmed().isEmpty());
+	return 0;
+}
 
-	QJsonArray tasks;
-	READ_JSON(in, tasks);
-
-	taskList.clear();
-	for (const auto &task : tasks) {
-		Task *newTask = new Task();
-		if (newTask->readFromJson(task.toObject()) == -1)
-			return -1;
-		taskList.append(newTask);
-	}
-
+int Contest::readContestantsFromJson(const QJsonObject &in) {
 	QJsonArray contestants;
 	READ_JSON(in, contestants);
 
@@ -696,6 +689,108 @@ int Contest::readFromJson(const QJsonObject &in) {
 	}
 	return 0;
 }
+
+int Contest::readFromJson(const QJsonObject &in) {
+	if (readMetadataFromJson(in) == -1)
+		return -1;
+
+	QJsonArray tasks;
+	READ_JSON(in, tasks);
+
+	taskList.clear();
+	for (const auto &task : tasks) {
+		Task *newTask = new Task();
+		if (newTask->readFromJson(task.toObject()) == -1)
+			return -1;
+		taskList.append(newTask);
+	}
+
+	return readContestantsFromJson(in);
+}
+
+void Contest::writeDayToJson(QJsonObject &out) {
+	out.insert(QStringLiteral("format"), QStringLiteral("day"));
+	out.insert(QStringLiteral("version"), QStringLiteral("1.0"));
+	out.insert(QStringLiteral("contestTitle"), contestTitle);
+	out.insert(QStringLiteral("regionEnabled"), regionEnabled);
+	out.insert(QStringLiteral("violationCheck"), violationCheck);
+
+	if (violationCompilersConfigured) {
+		out.insert(QStringLiteral("violationCompilers"), QJsonArray::fromStringList(violationCompilers));
+	} else {
+		QJsonArray violationRulesJson;
+
+		for (const auto &rule : legacyViolationRules)
+			violationRulesJson.append(ruleToJson(rule));
+
+		out.insert(QStringLiteral("violationRules"), violationRulesJson);
+	}
+
+	out.insert(QStringLiteral("namingCheck"), namingCheck);
+	out.insert(QStringLiteral("namingPattern"), namingPattern);
+	out.insert(QStringLiteral("statementPdfName"), statementPdfName);
+	out.insert(QStringLiteral("statementPdfNameSet"), statementPdfNameSet);
+
+	QJsonArray tasks;
+
+	for (const Task *task : taskList) {
+		const QString name = task->getDirectoryName();
+
+		if (! name.isEmpty())
+			tasks.append(QStringLiteral("problem/%1/%1.conf").arg(name));
+	}
+
+	out.insert(QStringLiteral("tasks"), tasks);
+}
+
+int Contest::readDayFromJson(const QJsonObject &in) {
+	if (in.value(QStringLiteral("format")).toString() != QStringLiteral("day"))
+		return -1;
+
+	if (readMetadataFromJson(in) == -1)
+		return -1;
+
+	taskReferences.clear();
+
+	for (const QJsonValue &value : in.value(QStringLiteral("tasks")).toArray()) {
+		const QString reference = value.toString();
+
+		if (! reference.isEmpty())
+			taskReferences.append(reference);
+	}
+
+	taskList.clear();
+	contestantList.clear();
+	return 0;
+}
+
+void Contest::writeStatusToJson(QJsonObject &out) {
+	out.insert(QStringLiteral("format"), QStringLiteral("status"));
+	out.insert(QStringLiteral("version"), QStringLiteral("1.0"));
+	QJsonArray contestants;
+
+	for (auto *contestant : contestantList) {
+		QJsonObject obj;
+		contestant->writeToJson(obj);
+		contestants.append(obj);
+	}
+
+	out.insert(QStringLiteral("contestants"), contestants);
+}
+
+int Contest::readStatusFromJson(const QJsonObject &in) {
+	if (in.value(QStringLiteral("format")).toString() != QStringLiteral("status"))
+		return -1;
+
+	QString version;
+
+	if (READ_JSON(in, version) != -1 && version != QStringLiteral("1.0"))
+		return -1;
+
+	return readContestantsFromJson(in);
+}
+
+auto Contest::getTaskReferences() const -> const QStringList & { return taskReferences; }
 void Contest::readFromStream(QDataStream &in) {
 	int count = 0;
 	in >> contestTitle;

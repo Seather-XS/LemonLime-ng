@@ -69,8 +69,13 @@ class Contest : public QObject {
 	void refreshContestantList();
 	void deleteContestant(const QString &);
 	void writeToJson(QJsonObject &);
+	void writeDayToJson(QJsonObject &);
+	void writeStatusToJson(QJsonObject &);
 	void readFromStream(QDataStream &);
 	int readFromJson(const QJsonObject &);
+	int readDayFromJson(const QJsonObject &);
+	int readStatusFromJson(const QJsonObject &);
+	const QStringList &getTaskReferences() const;
 	ContestRepairReport repairBrokenConfiguration();
 
   private:
@@ -87,11 +92,14 @@ class Contest : public QObject {
 	Settings *settings{};
 	QList<Task *> taskList;
 	QMap<QString, Contestant *> contestantList;
+	QStringList taskReferences;
 	bool stopJudging{};
 	void judge(Contestant *);
 	void judge(const QVector<std::pair<Contestant *, int>> &, bool ignoreRules = false);
 	void clearPath(const QString &);
 	JudgingController *controller;
+	int readMetadataFromJson(const QJsonObject &);
+	int readContestantsFromJson(const QJsonObject &);
 
   public slots:
 	void judge(const QList<std::pair<QString, QVector<int>>> &, bool ignoreRules = false);

@@ -18,6 +18,7 @@
 #include "component/exportutil/exportutil.h"
 #include "core/contest.h"
 #include "core/dayproject.h"
+#include "core/daystorage.h"
 #include "core/packagebuilder.h"
 #include "core/processrunner.h"
 #include "core/statementbuilder.h"
@@ -219,7 +220,8 @@ int main(int argc, char *argv[]) {
 		Contest contest(nullptr);
 		contest.setSettings(&settings);
 
-		if (contest.readFromJson(QJsonDocument::fromJson(day.readAll()).object()) == -1) {
+		day.close();
+		if (! DayStorage::load(dayFile, &contest)) {
 			LOG("export-score: broken contest file", dayFile);
 			return 3;
 		}
@@ -275,7 +277,8 @@ int main(int argc, char *argv[]) {
 		Contest contest(nullptr);
 		contest.setSettings(&settings);
 
-		if (contest.readFromJson(QJsonDocument::fromJson(day.readAll()).object()) == -1) {
+		day.close();
+		if (! DayStorage::load(dayFile, &contest)) {
 			LOG("export-reports: broken contest file", dayFile);
 			return 3;
 		}
@@ -317,7 +320,8 @@ int main(int argc, char *argv[]) {
 		Contest contest(nullptr);
 		contest.setSettings(&settings);
 
-		if (contest.readFromJson(QJsonDocument::fromJson(day.readAll()).object()) == -1) {
+		day.close();
+		if (! DayStorage::load(dayFile, &contest)) {
 			LOG("judge-day: broken contest file", dayFile);
 			return 3;
 		}
@@ -391,7 +395,8 @@ int main(int argc, char *argv[]) {
 		Contest contest(nullptr);
 		contest.setSettings(&settings);
 
-		if (contest.readFromJson(QJsonDocument::fromJson(day.readAll()).object()) == -1) {
+		day.close();
+		if (! DayStorage::load(dayFile, &contest)) {
 			LOG("repair-day: broken contest file", dayFile);
 			return 3;
 		}
@@ -411,16 +416,13 @@ int main(int argc, char *argv[]) {
 			return 0;
 		}
 
-		QJsonObject out;
-		contest.writeToJson(out);
-		QFile target(dayFile);
+		QString error;
 
-		if (! target.open(QIODevice::WriteOnly)) {
+		if (! DayStorage::save(dayFile, &contest, &error)) {
 			LOG("repair-day: cannot write", dayFile);
 			return 4;
 		}
 
-		target.write(QJsonDocument(out).toJson(QJsonDocument::Compact));
 		LOG("repair-day: repaired", report.changes.size(), "item(s)");
 		return 0;
 	}
@@ -441,7 +443,8 @@ int main(int argc, char *argv[]) {
 		Contest contest(nullptr);
 		contest.setSettings(&settings);
 
-		if (contest.readFromJson(QJsonDocument::fromJson(day.readAll()).object()) == -1) {
+		day.close();
+		if (! DayStorage::load(dayFile, &contest)) {
 			LOG("check-live-skip: broken contest file", dayFile);
 			return 3;
 		}
@@ -608,7 +611,8 @@ int main(int argc, char *argv[]) {
 		Contest contest(nullptr);
 		contest.setSettings(&settings);
 
-		if (contest.readFromJson(QJsonDocument::fromJson(day.readAll()).object()) == -1) {
+		day.close();
+		if (! DayStorage::load(dayFile, &contest)) {
 			LOG("export-package: broken contest file", dayFile);
 			return 3;
 		}
@@ -665,7 +669,8 @@ int main(int argc, char *argv[]) {
 		Contest contest(nullptr);
 		contest.setSettings(&settings);
 
-		if (contest.readFromJson(QJsonDocument::fromJson(day.readAll()).object()) == -1) {
+		day.close();
+		if (! DayStorage::load(dayFile, &contest)) {
 			LOG("pdf-name: broken contest file", dayFile);
 			return 3;
 		}
@@ -1016,7 +1021,8 @@ int main(int argc, char *argv[]) {
 		Contest contest(nullptr);
 		contest.setSettings(&settings);
 
-		if (contest.readFromJson(QJsonDocument::fromJson(day.readAll()).object()) == -1) {
+		day.close();
+		if (! DayStorage::load(dayFile, &contest)) {
 			LOG("check-statement-ui: broken contest file", dayFile);
 			return 3;
 		}

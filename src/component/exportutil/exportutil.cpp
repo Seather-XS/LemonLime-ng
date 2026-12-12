@@ -294,6 +294,28 @@ void ExportUtil::exportHtml(QWidget *widget, Contest *contest, const QString &fi
 		}
 	}
 
+	QMap<QString, int> overallRankList;
+
+	if (subset && contest->getRegionEnabled()) {
+		QList<std::pair<int, QString>> overallSortList;
+
+		for (auto *contestant : contest->getContestantList()) {
+			const int totalScore = contestant->getTotalScore();
+			overallSortList.append(std::make_pair(totalScore == -1 ? 1 : -totalScore,
+			                                      contestant->getContestantName()));
+		}
+
+		std::sort(overallSortList.begin(), overallSortList.end());
+
+		for (int i = 0; i < overallSortList.size(); i++) {
+			if (i > 0 && overallSortList[i].first == overallSortList[i - 1].first)
+				overallRankList.insert(overallSortList[i].second,
+				                       overallRankList[overallSortList[i - 1].second]);
+			else
+				overallRankList.insert(overallSortList[i].second, i);
+		}
+	}
+
 	QHash<Contestant *, int> loc;
 
 	for (int i = 0; i < contestantList.size(); i++) {
@@ -305,9 +327,13 @@ void ExportUtil::exportHtml(QWidget *widget, Contest *contest, const QString &fi
 	out << "<p>" << tr("Click names or task scores to jump to details. Judged By LemonLime") << "</p>";
 	out << R"(<p><table cellpadding="1" style="border-style: solid;"><tr>)";
 	out << QString(R"(<th class="th-0" scope="col">%1</th>)").arg(tr("Rank"));
+
+	if (subset && contest->getRegionEnabled())
+		out << QString(R"(<th class="th-0" scope="col">%1</th>)").arg(tr("Overall Rank"));
+
 	out << QString(R"(<th class="th-0" scope="col">%1</th>)").arg(tr("Name"));
 
-	if (contest->getRegionEnabled())
+	if (contest->getRegionEnabled() && ! subset)
 		out << QString(R"(<th class="th-0" scope="col">%1</th>)").arg(tr("Region"));
 
 	out << QString(R"(<th class="th-1" scope="col">%1</th>)").arg(tr("Total Score"));
@@ -327,11 +353,16 @@ void ExportUtil::exportHtml(QWidget *widget, Contest *contest, const QString &fi
 		Contestant *contestant = contest->getContestant(i.second);
 		out << "<tr>";
 		out << QString("<td class=\"td-0\">%1</td>").arg(rankList[contestant->getContestantName()] + 1);
+
+		if (subset && contest->getRegionEnabled())
+			out << QString("<td class=\"td-0\">%1</td>")
+			           .arg(overallRankList[contestant->getContestantName()] + 1);
+
 		out << QString(R"(<td class="td-0"><a href="#c%1" class="a-0">%2</a></td>)")
 		           .arg(loc[contestant])
 		           .arg(i.second);
 
-		if (contest->getRegionEnabled())
+		if (contest->getRegionEnabled() && ! subset)
 			out << QString(R"(<td class="td-0">%1</td>)").arg(contestant->getRegion());
 
 		int allScore = contestant->getTotalScore();
