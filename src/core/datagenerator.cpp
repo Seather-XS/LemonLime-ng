@@ -477,6 +477,19 @@ bool DataGenerator::loadConfig(const QString &taskDirectory, Options *options) {
 	if (object.contains(QStringLiteral("sampleCount")))
 		options->sampleCount = object.value(QStringLiteral("sampleCount")).toInt(options->sampleCount);
 
+	if (object.contains(QStringLiteral("testPoints"))) {
+		options->testPoints.clear();
+
+		for (const QJsonValue &value : object.value(QStringLiteral("testPoints")).toArray()) {
+			const QJsonObject entry = value.toObject();
+			TestPoint testPoint;
+			testPoint.timeLimit = entry.value(QStringLiteral("timeLimit")).toInt();
+			testPoint.memoryLimit = entry.value(QStringLiteral("memoryLimit")).toInt();
+			testPoint.fullScore = entry.value(QStringLiteral("fullScore")).toInt();
+			options->testPoints.append(testPoint);
+		}
+	}
+
 	if (object.contains(QStringLiteral("writeMode"))) {
 		const QString mode = object.value(QStringLiteral("writeMode")).toString();
 
@@ -550,6 +563,18 @@ bool DataGenerator::saveConfig(const QString &taskDirectory, const Options &opti
 	object.insert(QStringLiteral("subtaskNaming"), options.subtaskNaming);
 	object.insert(QStringLiteral("caseCount"), options.caseCount);
 	object.insert(QStringLiteral("sampleCount"), options.sampleCount);
+
+	QJsonArray testPoints;
+
+	for (const TestPoint &testPoint : options.testPoints) {
+		QJsonObject entry;
+		entry.insert(QStringLiteral("timeLimit"), testPoint.timeLimit);
+		entry.insert(QStringLiteral("memoryLimit"), testPoint.memoryLimit);
+		entry.insert(QStringLiteral("fullScore"), testPoint.fullScore);
+		testPoints.append(entry);
+	}
+
+	object.insert(QStringLiteral("testPoints"), testPoints);
 	object.insert(QStringLiteral("configureTestCases"), options.writeMode != Options::WriteMode::None);
 	object.insert(QStringLiteral("writeMode"),
 	              options.writeMode == Options::WriteMode::Append
@@ -785,6 +810,13 @@ bool DataGenerator::ensureGeneratorTemplate(const QString &taskDirectory) {
 
 	file.write(generatorTemplate().toUtf8());
 	return true;
+}
+
+int DataGenerator::testPointCount(const Options &options) {
+	if (options.subtaskMode)
+		return options.subtaskCases.size();
+
+	return qMax(0, options.caseCount);
 }
 
 QList<DataGenerator::PlannedTest> DataGenerator::planTests(const Options &options, const QString &taskName,
@@ -1023,7 +1055,8 @@ void DataGenerator::log(const QString &message) { emit logMessage(message); }
 
 void DataGenerator::setStatus(const QString &message) { emit statusMessage(message); }
 
-void DataGenerator::applyToTask(Task *task, const Result &result, int timeLimit, int memoryLimit, bool append) {
+void DataGenerator::applyToTask(Task *task, const Result &result, int timeLimit, int memoryLimit, bool append,
+                                const QList<TestPoint> &testPoints) {
 	if (! task || result.groups.isEmpty())
 		return;
 
@@ -1035,14 +1068,32 @@ void DataGenerator::applyToTask(Task *task, const Result &result, int timeLimit,
 	const int totalScore = qMax(100, count);
 	const int scorePerCase = totalScore / count;
 	const int remainder = totalScore - scorePerCase * count;
+	const bool custom = testPoints.size() == count;
 	const QString separator = QDir::separator();
 	const QString directory = task->getDirectoryName();
 
 	for (int index = 0; index < count; index++) {
 		auto *testCase = new TestCase;
-		testCase->setFullScore(scorePerCase + (index < remainder ? 1 : 0));
-		testCase->setTimeLimit(timeLimit);
-		testCase->setMemoryLimit(memoryLimit);
+		int score = scorePerCase + (index < remainder ? 1 : 0);
+		int caseTimeLimit = timeLimit;
+		int caseMemoryLimit = memoryLimit;
+
+		if (custom) {
+			const TestPoint &testPoint = testPoints.at(index);
+
+			if (testPoint.fullScore > 0)
+				score = testPoint.fullScore;
+
+			if (testPoint.timeLimit > 0)
+				caseTimeLimit = testPoint.timeLimit;
+
+			if (testPoint.memoryLimit > 0)
+				caseMemoryLimit = testPoint.memoryLimit;
+		}
+
+		testCase->setFullScore(score);
+		testCase->setTimeLimit(caseTimeLimit);
+		testCase->setMemoryLimit(caseMemoryLimit);
 
 		const Group &group = result.groups.at(index);
 
@@ -1279,6 +1330,19 @@ bool DataGenerator::run(const Options &options, Result *result) {
 		const QString outputName =
 		    test.fileName + (test.sample ? options.sampleSuffix : options.outputSuffix);
 		const QString progress = tr("%1 / %2").arg(index + 1).arg(tests.size());
+		int solutionTimeLimit = options.solutionTimeLimit;
+		int solutionMemoryLimit = options.solutionMemoryLimit;
+
+		if (! test.sample && test.groupIndex >= 0 && options.testPoints.size() == groupTotal) {
+			const TestPoint &testPoint = options.testPoints.at(test.groupIndex);
+
+			if (testPoint.timeLimit > 0)
+				solutionTimeLimit = testPoint.timeLimit;
+
+			if (testPoint.memoryLimit > 0)
+				solutionMemoryLimit = testPoint.memoryLimit;
+		}
+
 		int stage = InputStage;
 
 		auto fail = [&](const QString &message) {
@@ -1420,10 +1484,10 @@ bool DataGenerator::run(const Options &options, Result *result) {
 			    QDir::toNativeSeparators(QDir(sandboxDir).absolutePath() + QDir::separator());
 			config.inputFile = QDir::toNativeSeparators(inputPath);
 			config.environment = environment;
-			config.timeLimit = options.solutionTimeLimit;
-			config.rawTimeLimit = options.solutionTimeLimit;
-			config.memoryLimit = options.solutionMemoryLimit;
-			config.rawMemoryLimit = options.solutionMemoryLimit;
+			config.timeLimit = solutionTimeLimit;
+			config.rawTimeLimit = solutionTimeLimit;
+			config.memoryLimit = solutionMemoryLimit;
+			config.rawMemoryLimit = solutionMemoryLimit;
 			config.extraTimeRatio = options.extraTimeRatio;
 			config.requireReturnZero = true;
 			config.standardInputCheck = true;
@@ -1433,7 +1497,7 @@ bool DataGenerator::run(const Options &options, Result *result) {
 
 			if (cancellationRequested.load())
 				return cancelCurrent();
-			if (solution.result == CorrectAnswer && solution.timeUsed > options.solutionTimeLimit)
+			if (solution.result == CorrectAnswer && solution.timeUsed > solutionTimeLimit)
 				solution.result = TimeLimitExceeded;
 
 			if (solution.result != CorrectAnswer) {
@@ -1471,7 +1535,8 @@ bool DataGenerator::run(const Options &options, Result *result) {
 			QStringList lines;
 
 			if (! checkWrongSolutions(options, wrongExecutables, key, inputPath, outputPath, sandboxDir,
-			                          environment, &strength, &total, &lines))
+			                          environment, solutionTimeLimit, solutionMemoryLimit, &strength, &total,
+			                          &lines))
 				return cancelCurrent();
 
 			const int threshold = options.wrongThreshold > 0 ? qMin(options.wrongThreshold, total) : total;
@@ -1563,7 +1628,8 @@ bool DataGenerator::run(const Options &options, Result *result) {
 bool DataGenerator::checkWrongSolutions(const Options &options, const QList<QString> &executables,
                                         const QString &key, const QString &inputPath, const QString &answerPath,
                                         const QString &sandboxDir, const QProcessEnvironment &environment,
-                                        int *strength, int *total, QStringList *details) {
+                                        int timeLimit, int memoryLimit, int *strength, int *total,
+                                        QStringList *details) {
 	*strength = 0;
 	*total = 0;
 	details->clear();
@@ -1588,10 +1654,10 @@ bool DataGenerator::checkWrongSolutions(const Options &options, const QList<QStr
 		config.workingDirectory = QDir::toNativeSeparators(QDir(sandboxDir).absolutePath() + QDir::separator());
 		config.inputFile = QDir::toNativeSeparators(inputPath);
 		config.environment = environment;
-		config.timeLimit = options.solutionTimeLimit;
-		config.rawTimeLimit = options.solutionTimeLimit;
-		config.memoryLimit = options.solutionMemoryLimit;
-		config.rawMemoryLimit = options.solutionMemoryLimit;
+		config.timeLimit = timeLimit;
+		config.rawTimeLimit = timeLimit;
+		config.memoryLimit = memoryLimit;
+		config.rawMemoryLimit = memoryLimit;
 		config.extraTimeRatio = options.extraTimeRatio;
 		config.requireReturnZero = true;
 		config.standardInputCheck = true;
@@ -1606,7 +1672,7 @@ bool DataGenerator::checkWrongSolutions(const Options &options, const QList<QStr
 
 		switch (outcome.result) {
 			case CorrectAnswer:
-				if (outcome.timeUsed > options.solutionTimeLimit) {
+				if (outcome.timeUsed > timeLimit) {
 					verdict = WrongSolution::TimeLimitExceeded;
 				} else if (answersMatch(answerPath, temporaryOutput)) {
 					verdict = WrongSolution::Accepted;

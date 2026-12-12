@@ -85,6 +85,7 @@ class DataWidget : public QWidget {
 	void renameWrongSolution(int row);
 	void editWrongRequirements(int row);
 	void editWrongSource(int row);
+	void modifyTestPointSettings();
 	QString wrongSourceBase(const DataGenerator::WrongSolution &wrong) const;
 	int wrongWeightSum() const;
 	QStringList columnLabels() const;
@@ -120,6 +121,7 @@ class DataWidget : public QWidget {
 	QRadioButton *overwriteBox{};
 	QRadioButton *appendBox{};
 	QPushButton *generateButton{};
+	QPushButton *configButton{};
 	QPushButton *wrongGenerateButton{};
 	QPushButton *runningGenerateButton{};
 	QPushButton *openFolderButton{};
@@ -141,6 +143,7 @@ class DataWidget : public QWidget {
 	QTableWidget *resultTable{};
 
 	QList<DataGenerator::WrongSolution> wrongs;
+	QList<DataGenerator::TestPoint> testPoints;
 
 	QList<DataGenerator::PlannedTest> plan;
 	QList<int> rowStates;

@@ -5555,6 +5555,21 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>
+        <source>Modify Configuration</source>
+        <translation>修改設定</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Set the time limit, memory limit, and score of every test point; the values are written to the test cases when the data is generated.</source>
+        <translation>設定每個測試點的時間限制、空間限制和分值；生成資料時會寫入對應的測試點。</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>There is no test point to configure.</source>
+        <translation>沒有可設定的測試點。</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
         <source>Test Points per Subtask</source>
         <translation>子任務測試點數目</translation>
     </message>
@@ -6184,6 +6199,89 @@ p, li { white-space: pre-wrap; }
         <location filename="../src/wrongrequirementdialog.cpp"/>
         <source>Modify Requirements</source>
         <translation>修改要求</translation>
+    </message>
+</context>
+<context>
+    <name>GeneratorConfigDialog</name>
+    <message>
+        <location filename="../src/generatorconfigdialog.cpp"/>
+        <source>Modify Configuration</source>
+        <translation>修改設定</translation>
+    </message>
+    <message>
+        <location filename="../src/generatorconfigdialog.cpp"/>
+        <source>Test Point</source>
+        <translation>測試點</translation>
+    </message>
+    <message>
+        <location filename="../src/generatorconfigdialog.cpp"/>
+        <source>Time Limit (ms)</source>
+        <translation>時間限制 (ms)</translation>
+    </message>
+    <message>
+        <location filename="../src/generatorconfigdialog.cpp"/>
+        <source>Memory Limit (MiB)</source>
+        <translation>空間限制 (MiB)</translation>
+    </message>
+    <message>
+        <location filename="../src/generatorconfigdialog.cpp"/>
+        <source>Score</source>
+        <translation>分值</translation>
+    </message>
+    <message>
+        <location filename="../src/generatorconfigdialog.cpp"/>
+        <source>Modify</source>
+        <translation>修改</translation>
+    </message>
+    <message>
+        <location filename="../src/generatorconfigdialog.cpp"/>
+        <source>Reset</source>
+        <translation>重設</translation>
+    </message>
+    <message>
+        <location filename="../src/generatorconfigdialog.cpp"/>
+        <source>Restore the default time limit, memory limit, and score of every test point.</source>
+        <translation>將每個測試點的時間限制、空間限制和分值恢復為預設值。</translation>
+    </message>
+    <message>
+        <location filename="../src/generatorconfigdialog.cpp"/>
+        <source>#%1</source>
+        <translation>#%1</translation>
+    </message>
+    <message>
+        <location filename="../src/generatorconfigdialog.cpp"/>
+        <source>Test point %1</source>
+        <translation>測試點 %1</translation>
+    </message>
+    <message>
+        <location filename="../src/generatorconfigdialog.cpp"/>
+        <source>Test point %1:\n%2</source>
+        <translation>測試點 %1：\n%2</translation>
+    </message>
+    <message>
+        <location filename="../src/generatorconfigdialog.cpp"/>
+        <source>Total Score: %1</source>
+        <translation>總分：%1</translation>
+    </message>
+    <message>
+        <location filename="../src/generatorconfigdialog.cpp"/>
+        <source>Modify %1 Test Points</source>
+        <translation>修改 %1 個測試點</translation>
+    </message>
+    <message>
+        <location filename="../src/generatorconfigdialog.cpp"/>
+        <source>Modify Test Point</source>
+        <translation>修改測試點</translation>
+    </message>
+    <message>
+        <location filename="../src/generatorconfigdialog.cpp"/>
+        <source>Time Limit</source>
+        <translation>時間限制</translation>
+    </message>
+    <message>
+        <location filename="../src/generatorconfigdialog.cpp"/>
+        <source>Memory Limit</source>
+        <translation>空間限制</translation>
     </message>
 </context>
 </TS>

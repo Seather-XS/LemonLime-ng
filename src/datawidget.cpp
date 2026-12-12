@@ -9,6 +9,7 @@
 #include "base/settings.h"
 #include "core/contest.h"
 #include "core/task.h"
+#include "generatorconfigdialog.h"
 #include "wrongrequirementdialog.h"
 #include <QCheckBox>
 #include <QDesktopServices>
@@ -458,6 +459,7 @@ void DataWidget::buildUi() {
 	caseCountEdit = new QLineEdit(QStringLiteral("10"), settingsBox);
 	caseCountEdit->setMaximumWidth(110);
 	caseCountLabel = new QLabel(tr("Test Point Count"), settingsBox);
+	configButton = new QPushButton(tr("Modify Configuration"), settingsBox);
 
 	auto *casesRow = new QWidget(settingsBox);
 	auto *casesLayout = new QHBoxLayout(casesRow);
@@ -467,6 +469,8 @@ void DataWidget::buildUi() {
 	casesLayout->addSpacing(16);
 	casesLayout->addWidget(new QLabel(tr("File Name Prefix"), casesRow));
 	casesLayout->addWidget(patternEdit, 1);
+	casesLayout->addSpacing(8);
+	casesLayout->addWidget(configButton);
 	form->addRow(QString(), casesRow);
 
 	sampleSpin = new QSpinBox(settingsBox);
@@ -684,6 +688,7 @@ void DataWidget::buildUi() {
 			updateParameterState();
 	});
 	connect(generateButton, &QPushButton::clicked, this, &DataWidget::generateClicked);
+	connect(configButton, &QPushButton::clicked, this, &DataWidget::modifyTestPointSettings);
 	connect(wrongGenerateButton, &QPushButton::clicked, this, &DataWidget::wrongGenerateClicked);
 	connect(openFolderButton, &QPushButton::clicked, this, &DataWidget::openGeneratorFolder);
 	connect(editGeneratorButton, &QPushButton::clicked, this, &DataWidget::openGeneratorFile);
@@ -717,6 +722,9 @@ void DataWidget::retranslate() {
 
 	caseCountLabel->setText(tr("Test Point Count"));
 	sampleCountLabel->setText(tr("Sample Count"));
+	configButton->setText(tr("Modify Configuration"));
+	configButton->setToolTip(tr("Set the time limit, memory limit, and score of every test point; the values "
+	                            "are written to the test cases when the data is generated."));
 	updateGenerateButton();
 	openFolderButton->setText(tr("Open generator Folder"));
 	editGeneratorButton->setText(tr("Edit gen.cpp"));
@@ -868,7 +876,13 @@ void DataWidget::updateParameterState() {
 	editSolutionButton->setEnabled(task != nullptr && idle);
 	addToTestButton->setEnabled(task != nullptr && idle);
 	clearInvalidButton->setEnabled(task != nullptr && idle);
+	configButton->setEnabled(task != nullptr && idle);
 	setWrongControlsEnabled(task != nullptr && idle);
+
+	// Changing the number of test points invalidates every test point setting.
+	if (! loadingConfig && ! testPoints.isEmpty() &&
+	    testPoints.size() != DataGenerator::testPointCount(uiOptions()))
+		testPoints.clear();
 
 	updateWrongTotals();
 	rebuildResultTable();
@@ -1463,6 +1477,51 @@ void DataWidget::editWrongSource(int row) {
 	QDesktopServices::openUrl(QUrl::fromLocalFile(path));
 }
 
+void DataWidget::modifyTestPointSettings() {
+	Task *task = currentTask();
+
+	if (! task)
+		return;
+
+	DataGenerator::Options options = uiOptions();
+	QString error;
+	const QList<DataGenerator::PlannedTest> tests =
+	    DataGenerator::planTests(options, task->getDirectoryName(), &error);
+
+	if (tests.isEmpty()) {
+		QMessageBox::warning(this, tr("Modify Configuration"),
+		                     error.isEmpty() ? tr("There is no test point to configure.") : error);
+		return;
+	}
+
+	const int count = DataGenerator::testPointCount(options);
+	QList<QStringList> files;
+	files.fill(QStringList(), count);
+
+	for (const DataGenerator::PlannedTest &test : tests)
+		if (! test.sample && test.groupIndex >= 0 && test.groupIndex < count)
+			files[test.groupIndex].append(test.fileName + options.inputSuffix);
+
+	int timeLimit = task->getDefaultTimeLimit();
+
+	if (timeLimit <= 0)
+		timeLimit = settings ? settings->getDefaultTimeLimit() : 1000;
+
+	int memoryLimit = task->getDefaultMemoryLimit();
+
+	if (memoryLimit <= 0)
+		memoryLimit = settings ? settings->getDefaultMemoryLimit() : 128;
+
+	GeneratorConfigDialog dialog(this);
+	dialog.setTestPoints(files, timeLimit, memoryLimit, testPoints);
+
+	if (dialog.exec() != QDialog::Accepted)
+		return;
+
+	testPoints = dialog.testPoints();
+	saveConfig();
+}
+
 void DataWidget::applyStoredStatuses() {
 	Task *task = currentTask();
 
@@ -1675,6 +1734,9 @@ DataGenerator::Options DataWidget::uiOptions() const {
 	if (wrongThresholdSpin && ! wrongs.isEmpty())
 		options.wrongThreshold = wrongThresholdSpin->value();
 
+	if (testPoints.size() == DataGenerator::testPointCount(options))
+		options.testPoints = testPoints;
+
 	return options;
 }
 
@@ -1728,6 +1790,11 @@ void DataWidget::loadConfigFor(Task *task) {
 	wrongThresholdUserSet = options.wrongThreshold > 0;
 	wrongThresholdIntent = options.wrongThreshold > 0 ? options.wrongThreshold : -1;
 	rebuildWrongTable();
+
+	testPoints = options.testPoints;
+
+	if (testPoints.size() != DataGenerator::testPointCount(options))
+		testPoints.clear();
 
 	loadingConfig = false;
 }
@@ -2015,7 +2082,7 @@ void DataWidget::generateFinished() {
 	const bool append = pendingOptions.writeMode == DataGenerator::Options::WriteMode::Append;
 	const int before = task->getTestCaseList().size();
 
-	DataGenerator::applyToTask(task, pendingResult, timeLimit, memoryLimit, append);
+	DataGenerator::applyToTask(task, pendingResult, timeLimit, memoryLimit, append, pendingOptions.testPoints);
 
 	const int configured = task->getTestCaseList().size();
 
