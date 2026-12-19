@@ -444,6 +444,8 @@ int main(int argc, char **argv) {
 
 		交互题的生成设置下方会多出一栏按钮。创建或切换到交互题时会自动补齐 \texttt{graders/<题>.h}、\texttt{graders/<题>\_grader.cpp}，以及 \texttt{down/<题>.h}、\texttt{down/grader.cpp}、\texttt{down/template\_<题>.cpp}（已存在的文件不会覆盖）。“编辑头文件”“编辑交互库”分别打开 \texttt{graders/} 下的头文件和接口实现，“编辑样例交互库”“编辑样例代码”分别打开 \texttt{down/} 下的样例交互库和样例代码，“迁移头文件”把 \texttt{graders/} 中的头文件复制到 \texttt{down/}。
 
+		生成交互题的数据时，LemonLime 会把 \texttt{sol.cpp} 与 \texttt{graders/} 中的交互库头文件和接口实现一起编译，在临时目录中把生成的输入复制为题目设置的输入文件名（例如 \texttt{<题>.in}）后运行，再把接口实现写出的输出文件（例如 \texttt{<题>.out}）保存为对应的答案文件；题目设置中勾选了标准输入/输出时则改用标准输入输出。生成样例时改用 \texttt{down/} 下的样例交互库（\texttt{grader.cpp}）和样例头文件（\texttt{<题>.h}），通过标准输入输出运行，把标准输出保存为样例答案。
+
 		\subsection{错解对拍}
 
 		“错解对拍”一栏一行一个错解，程序文件是 \texttt{generator/wrong\_<n>.cpp}。

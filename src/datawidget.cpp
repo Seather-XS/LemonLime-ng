@@ -483,6 +483,7 @@ void DataWidget::buildUi() {
 	casesLayout->addWidget(patternEdit, 1);
 	casesLayout->addSpacing(8);
 	casesLayout->addWidget(configButton);
+	casesLayout->addWidget(viewDataButton = new QPushButton(tr("View"), casesRow));
 	form->addRow(QString(), casesRow);
 
 	sampleSpin = new QSpinBox(settingsBox);
@@ -502,6 +503,7 @@ void DataWidget::buildUi() {
 	sampleLayout->addSpacing(16);
 	sampleLayout->addWidget(new QLabel(tr("Sample File Name Prefix"), sampleRow));
 	sampleLayout->addWidget(samplePatternEdit, 1);
+	sampleLayout->addWidget(viewDownButton = new QPushButton(tr("View"), sampleRow));
 	form->addRow(QString(), sampleRow);
 
 	subtaskBox = new QCheckBox(tr("Configure by Subtask"), settingsBox);
@@ -579,7 +581,6 @@ void DataWidget::buildUi() {
 	form->addRow(QString(), writeRow);
 
 	generateButton = new QPushButton(tr("Generate Data"), settingsBox);
-	openFolderButton = new QPushButton(tr("Open generator Folder"), settingsBox);
 	editGeneratorButton = new QPushButton(tr("Edit gen.cpp"), settingsBox);
 	editGeneratorButton->setToolTip(tr("Open gen.cpp with the default editor (it is created from a template "
 	                                   "when missing)."));
@@ -601,7 +602,6 @@ void DataWidget::buildUi() {
 	auto *actionLayout = new QHBoxLayout(actionRow);
 	actionLayout->setContentsMargins(0, 0, 0, 0);
 	actionLayout->addWidget(generateButton);
-	actionLayout->addWidget(openFolderButton);
 	actionLayout->addWidget(editGeneratorButton);
 	actionLayout->addWidget(editSolutionButton);
 	actionLayout->addWidget(addToTestButton);
@@ -723,8 +723,9 @@ void DataWidget::buildUi() {
 	});
 	connect(generateButton, &QPushButton::clicked, this, &DataWidget::generateClicked);
 	connect(configButton, &QPushButton::clicked, this, &DataWidget::modifyTestPointSettings);
+	connect(viewDataButton, &QPushButton::clicked, this, &DataWidget::openDataFolder);
+	connect(viewDownButton, &QPushButton::clicked, this, &DataWidget::openDownFolder);
 	connect(wrongGenerateButton, &QPushButton::clicked, this, &DataWidget::wrongGenerateClicked);
-	connect(openFolderButton, &QPushButton::clicked, this, &DataWidget::openGeneratorFolder);
 	connect(editGeneratorButton, &QPushButton::clicked, this, &DataWidget::openGeneratorFile);
 	connect(editSolutionButton, &QPushButton::clicked, this, &DataWidget::openSolutionFile);
 	connect(editHeaderButton, &QPushButton::clicked, this, &DataWidget::editInteractionHeader);
@@ -764,8 +765,11 @@ void DataWidget::retranslate() {
 	configButton->setText(tr("Modify Configuration"));
 	configButton->setToolTip(tr("Set the time limit, memory limit, and score of every test point; the values "
 	                            "are written to the test cases when the data is generated."));
+	viewDataButton->setText(tr("View"));
+	viewDataButton->setToolTip(tr("Open the data directory of this task."));
+	viewDownButton->setText(tr("View"));
+	viewDownButton->setToolTip(tr("Open the down directory of this task."));
 	updateGenerateButton();
-	openFolderButton->setText(tr("Open generator Folder"));
 	editGeneratorButton->setText(tr("Edit gen.cpp"));
 	editSolutionButton->setText(tr("Edit sol.cpp"));
 	addToTestButton->setText(tr("Add to Test"));
@@ -857,11 +861,12 @@ void DataWidget::refresh() {
 
 	const bool hasTask = currentTask() != nullptr && generateThread == nullptr;
 	updateGenerateButton();
-	openFolderButton->setEnabled(hasTask);
 	editGeneratorButton->setEnabled(hasTask);
 	editSolutionButton->setEnabled(hasTask);
 	addToTestButton->setEnabled(hasTask);
 	clearInvalidButton->setEnabled(hasTask);
+	viewDataButton->setEnabled(hasTask);
+	viewDownButton->setEnabled(hasTask);
 	updateInteractionButtons(currentTask(), generateThread == nullptr);
 	taskSelectionChanged();
 }
@@ -916,12 +921,13 @@ void DataWidget::updateParameterState() {
 	Task *task = currentTask();
 	const bool idle = generateThread == nullptr;
 	updateGenerateButton();
-	openFolderButton->setEnabled(task != nullptr && idle);
 	editGeneratorButton->setEnabled(task != nullptr && idle);
 	editSolutionButton->setEnabled(task != nullptr && idle);
 	addToTestButton->setEnabled(task != nullptr && idle);
 	clearInvalidButton->setEnabled(task != nullptr && idle);
 	configButton->setEnabled(task != nullptr && idle);
+	viewDataButton->setEnabled(task != nullptr);
+	viewDownButton->setEnabled(task != nullptr);
 	setWrongControlsEnabled(task != nullptr && idle);
 	updateInteractionButtons(task, idle);
 
@@ -1703,11 +1709,12 @@ void DataWidget::regenerateTests(const QList<int> &indices, bool useWrongs) {
 	generationCancelling = false;
 	updateGenerateButton();
 
-	openFolderButton->setEnabled(false);
 	editGeneratorButton->setEnabled(false);
 	editSolutionButton->setEnabled(false);
 	addToTestButton->setEnabled(false);
 	clearInvalidButton->setEnabled(false);
+	viewDataButton->setEnabled(false);
+	viewDownButton->setEnabled(false);
 	setWrongControlsEnabled(false);
 	updateInteractionButtons(task, false);
 
@@ -1934,6 +1941,13 @@ bool DataWidget::collectOptions(Task *task, DataGenerator::Options *options, QSt
 			options->interactorName = QFileInfo(options->interactorSource).fileName();
 		if (!task->getGrader().isEmpty())
 			options->graderSource = Settings::dataPath() + Settings::graderFilePath(taskName, task->getGrader());
+		options->sampleInteractorSource = task->interactionSampleHeaderPath();
+		options->sampleInteractorName = QFileInfo(options->sampleInteractorSource).fileName();
+		options->sampleGraderSource = task->interactionSampleGraderPath();
+		options->interactionInputFileName = task->getInputFileName();
+		options->interactionOutputFileName = task->getOutputFileName();
+		options->interactionStandardInput = task->getStandardInputCheck();
+		options->interactionStandardOutput = task->getStandardOutputCheck();
 	}
 
 	if (!options->noInputFile || !options->noOutputFile) {
@@ -2060,7 +2074,6 @@ void DataWidget::startGeneration(bool useWrongs) {
 	generationCancelling = false;
 	updateGenerateButton();
 
-	openFolderButton->setEnabled(false);
 	editGeneratorButton->setEnabled(false);
 	editSolutionButton->setEnabled(false);
 	addToTestButton->setEnabled(false);
@@ -2086,11 +2099,12 @@ void DataWidget::generateFinished() {
 	runningGenerateButton = nullptr;
 	generationCancelling = false;
 	updateGenerateButton();
-	openFolderButton->setEnabled(currentTask() != nullptr);
 	editGeneratorButton->setEnabled(currentTask() != nullptr);
 	editSolutionButton->setEnabled(currentTask() != nullptr);
 	addToTestButton->setEnabled(currentTask() != nullptr);
 	clearInvalidButton->setEnabled(currentTask() != nullptr);
+	viewDataButton->setEnabled(currentTask() != nullptr);
+	viewDownButton->setEnabled(currentTask() != nullptr);
 	setWrongControlsEnabled(currentTask() != nullptr);
 	updateInteractionButtons(currentTask(), true);
 	currentDetailRow = -1;
@@ -2524,7 +2538,7 @@ void DataWidget::openSourceFile(const QString &baseName) {
 		QMessageBox::warning(this, tr("Generate Data"), tr("Cannot open %1").arg(QDir::toNativeSeparators(path)));
 }
 
-void DataWidget::openGeneratorFolder() {
+void DataWidget::openDataFolder() {
 	Task *task = currentTask();
 
 	if (! task) {
@@ -2532,7 +2546,7 @@ void DataWidget::openGeneratorFolder() {
 		return;
 	}
 
-	const QString directory = Settings::dataPath() + task->getDirectoryName() + QStringLiteral("/generator");
+	const QString directory = Settings::dataPath() + task->getDirectoryName() + QStringLiteral("/data");
 
 	if (! QDir().mkpath(directory)) {
 		QMessageBox::warning(this, tr("Generate Data"),
@@ -2540,8 +2554,28 @@ void DataWidget::openGeneratorFolder() {
 		return;
 	}
 
-	DataGenerator::ensureGeneratorTemplate(Settings::dataPath() + task->getDirectoryName());
-	QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(directory).absoluteFilePath()));
+	if (! QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(directory).absoluteFilePath())))
+		QMessageBox::warning(this, tr("Generate Data"), tr("Cannot open %1").arg(QDir::toNativeSeparators(directory)));
+}
+
+void DataWidget::openDownFolder() {
+	Task *task = currentTask();
+
+	if (! task) {
+		QMessageBox::information(this, tr("Generate Data"), tr("There is no task in this contest day yet."));
+		return;
+	}
+
+	const QString directory = Settings::dataPath() + task->getDirectoryName() + QStringLiteral("/down");
+
+	if (! QDir().mkpath(directory)) {
+		QMessageBox::warning(this, tr("Generate Data"),
+		                     tr("Cannot create %1").arg(QDir::toNativeSeparators(directory)));
+		return;
+	}
+
+	if (! QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(directory).absoluteFilePath())))
+		QMessageBox::warning(this, tr("Generate Data"), tr("Cannot open %1").arg(QDir::toNativeSeparators(directory)));
 }
 
 void DataWidget::appendLog(const QString &line) {

@@ -1276,6 +1276,14 @@ bool DataGenerator::run(const Options &options, Result *result) {
 			result->error = tr("Configure the interaction interactor and grader for this task before generating data.");
 			return false;
 		}
+
+		if (options.interactionTask && options.sampleCount > 0 &&
+		    (options.sampleInteractorSource.isEmpty() || !QFileInfo(options.sampleInteractorSource).isFile() ||
+		     options.sampleInteractorName.isEmpty() || options.sampleGraderSource.isEmpty() ||
+		     !QFileInfo(options.sampleGraderSource).isFile())) {
+			result->error = tr("Configure the sample interactor and sample grader for this task before generating samples.");
+			return false;
+		}
 	}
 
 	const QString taskName = QFileInfo(taskDir).fileName();
@@ -1286,6 +1294,16 @@ bool DataGenerator::run(const Options &options, Result *result) {
 			result->error = tr("Nothing to generate.");
 
 		return false;
+	}
+
+	bool needsSampleGrader = false;
+	if (! options.noOutputFile && options.interactionTask && options.sampleCount > 0) {
+		const int sampleStart = tests.size() - options.sampleCount;
+		needsSampleGrader = options.onlyTests.isEmpty();
+
+		for (int index : options.onlyTests)
+			if (index >= sampleStart)
+				needsSampleGrader = true;
 	}
 
 	const QString dataDir = taskDir + QStringLiteral("/data");
@@ -1354,6 +1372,15 @@ bool DataGenerator::run(const Options &options, Result *result) {
 	}
 
 	const QString sandboxDir = sandbox.path();
+	const QString interactionBuildDirectory = sandboxDir + QStringLiteral("/interaction");
+	const QString sampleBuildDirectory = sandboxDir + QStringLiteral("/interaction-sample");
+	const QString interactionRunDirectory = sandboxDir + QStringLiteral("/interaction-run");
+	const QString interactionInputName = options.interactionInputFileName.isEmpty()
+	                                        ? taskName + QStringLiteral(".in")
+	                                        : options.interactionInputFileName;
+	const QString interactionOutputName = options.interactionOutputFileName.isEmpty()
+	                                         ? taskName + QStringLiteral(".out")
+	                                         : options.interactionOutputFileName;
 
 	if (! options.wrongSolutions.isEmpty() && ! checkWrongs)
 		log(tr("Wrong solutions are only checked for traditional tasks with input and answer files; "
@@ -1369,16 +1396,15 @@ bool DataGenerator::run(const Options &options, Result *result) {
 
 	QString solutionCompileSource = solSource;
 	if (!options.noOutputFile && options.interactionTask) {
-		const QString interactionDirectory = sandboxDir + QStringLiteral("/interaction");
-		if (!QDir().mkpath(interactionDirectory)) {
-			result->error = tr("Cannot create %1.").arg(QDir::toNativeSeparators(interactionDirectory));
+		if (!QDir().mkpath(interactionBuildDirectory)) {
+			result->error = tr("Cannot create %1.").arg(QDir::toNativeSeparators(interactionBuildDirectory));
 			return false;
 		}
 
 		const QString solutionCopy =
-		    interactionDirectory + QStringLiteral("/sol.") + QFileInfo(solSource).suffix();
-		const QString interactorCopy = interactionDirectory + QChar('/') + options.interactorName;
-		const QString graderCopy = interactionDirectory + QStringLiteral("/__grader.cpp");
+		    interactionBuildDirectory + QStringLiteral("/sol.") + QFileInfo(solSource).suffix();
+		const QString interactorCopy = interactionBuildDirectory + QChar('/') + options.interactorName;
+		const QString graderCopy = interactionBuildDirectory + QStringLiteral("/__grader.cpp");
 		if (!QFile::copy(solSource, solutionCopy) || !QFile::copy(options.interactorSource, interactorCopy) ||
 		    !QFile::copy(options.graderSource, graderCopy)) {
 			result->error = tr("Cannot copy the interaction solution, interactor, or grader into the build folder.");
@@ -1391,6 +1417,31 @@ bool DataGenerator::run(const Options &options, Result *result) {
 	    ! compile(options, solutionCompileSource, QStringLiteral("sol"), solutionExcludes, sandboxDir,
 	              cancellationRequested, &result->error))
 		return cancellationRequested.load() ? markCancelled() : false;
+
+	QString sampleExecutable;
+	if (needsSampleGrader) {
+		if (! QDir().mkpath(sampleBuildDirectory)) {
+			result->error = tr("Cannot create %1.").arg(QDir::toNativeSeparators(sampleBuildDirectory));
+			return false;
+		}
+
+		const QString solutionCopy =
+		    sampleBuildDirectory + QStringLiteral("/sample_sol.") + QFileInfo(solSource).suffix();
+		const QString interactorCopy = sampleBuildDirectory + QChar('/') + options.sampleInteractorName;
+		const QString graderCopy = sampleBuildDirectory + QStringLiteral("/__grader.cpp");
+		if (! QFile::copy(solSource, solutionCopy) ||
+		    ! QFile::copy(options.sampleInteractorSource, interactorCopy) ||
+		    ! QFile::copy(options.sampleGraderSource, graderCopy)) {
+			result->error = tr("Cannot copy the interaction solution, interactor, or grader into the build folder.");
+			return false;
+		}
+
+		if (! compile(options, solutionCopy, QStringLiteral("sample_sol"), solutionExcludes, sandboxDir,
+		              cancellationRequested, &result->error))
+			return cancellationRequested.load() ? markCancelled() : false;
+
+		sampleExecutable = QDir(sandboxDir).absoluteFilePath(QStringLiteral("sample_sol") + executableSuffix());
+	}
 
 	QList<QString> wrongExecutables;
 
@@ -1423,6 +1474,11 @@ bool DataGenerator::run(const Options &options, Result *result) {
 	const QString solExecutable = QDir(sandboxDir).absoluteFilePath(QStringLiteral("sol") + executableSuffix());
 	const QString solutionOutputPath = QDir(sandboxDir).filePath(QStringLiteral("_tmpout"));
 	const QProcessEnvironment environment = mergedEnvironment(options.environment);
+	const bool interactionOutput = ! options.noOutputFile && options.interactionTask;
+	const QString interactionProducedOutput =
+	    options.interactionStandardOutput
+	        ? interactionRunDirectory + QChar('/') + QStringLiteral("_tmpout")
+	        : interactionRunDirectory + QChar('/') + interactionOutputName;
 
 	QList<Group> groups;
 	const int groupTotal = options.subtaskMode ? options.subtaskCases.size() : options.caseCount;
@@ -1568,12 +1624,47 @@ bool DataGenerator::run(const Options &options, Result *result) {
 		QElapsedTimer timer;
 		timer.start();
 
-		if (QFileInfo::exists(solutionOutputPath) && ! QFile::remove(solutionOutputPath))
+		const bool sampleInteraction = interactionOutput && test.sample;
+		const bool interactionStdin = sampleInteraction ? true : options.interactionStandardInput;
+		const bool interactionStdout = sampleInteraction ? true : options.interactionStandardOutput;
+		const QString executable = sampleInteraction ? sampleExecutable : solExecutable;
+		const QString producedOutput =
+		    interactionOutput ? (sampleInteraction
+		                             ? interactionRunDirectory + QChar('/') + QStringLiteral("_tmpout")
+		                             : interactionProducedOutput)
+		                      : solutionOutputPath;
+
+		if (QFileInfo::exists(producedOutput) && ! QFile::remove(producedOutput))
 			return fail(tr("Cannot clear the temporary model output file."));
 
+		if (interactionOutput) {
+			if (! QDir().mkpath(interactionRunDirectory))
+				return fail(tr("Cannot create %1.").arg(QDir::toNativeSeparators(interactionRunDirectory)));
+
+			if (! sampleInteraction && ! options.interactionStandardInput) {
+				const QString target = interactionRunDirectory + QChar('/') + interactionInputName;
+				const QString parent = QFileInfo(target).absolutePath();
+
+				if (! QDir().mkpath(parent))
+					return fail(tr("Cannot create %1.").arg(QDir::toNativeSeparators(parent)));
+
+				if (QFileInfo::exists(target) && ! QFile::remove(target))
+					return fail(tr("Cannot overwrite %1.").arg(QDir::toNativeSeparators(target)));
+
+				if (! QFile::copy(inputPath, target))
+					return fail(tr("Cannot write %1.").arg(QDir::toNativeSeparators(target)));
+			}
+		}
+
 		if (options.disableSolutionTleMleCheck) {
-			const ProcessOutcome solution = runProcess(solExecutable, {}, sandboxDir, environment,
-			                                           options.runTimeLimit, inputPath, solutionOutputPath,
+			const QString runDirectory = interactionOutput ? interactionRunDirectory : sandboxDir;
+			const bool usesStdin = interactionOutput ? interactionStdin : true;
+			const QString stdinFile = usesStdin ? inputPath : QString();
+			const QString stdoutFile =
+			    interactionOutput ? (interactionStdout ? producedOutput : QProcess::nullDevice())
+			                      : solutionOutputPath;
+			const ProcessOutcome solution = runProcess(executable, {}, runDirectory, environment,
+			                                           options.runTimeLimit, stdinFile, stdoutFile,
 			                                           cancellationRequested);
 
 			if (solution.cancelled || cancellationRequested.load())
@@ -1591,10 +1682,11 @@ bool DataGenerator::run(const Options &options, Result *result) {
 				return fail(tr("The model solution failed on %1: %2")
 				                .arg(inputName, tr("Run Time Error (exit code %1)").arg(solution.exitCode)));
 		} else {
+			const QString runDirectory = interactionOutput ? interactionRunDirectory : sandboxDir;
 			ProcessRunnerConfig config;
-			config.executableFile = solExecutable;
+			config.executableFile = executable;
 			config.workingDirectory =
-			    QDir::toNativeSeparators(QDir(sandboxDir).absolutePath() + QDir::separator());
+			    QDir::toNativeSeparators(QDir(runDirectory).absolutePath() + QDir::separator());
 			config.inputFile = QDir::toNativeSeparators(inputPath);
 			config.environment = environment;
 			config.timeLimit = solutionTimeLimit;
@@ -1603,8 +1695,10 @@ bool DataGenerator::run(const Options &options, Result *result) {
 			config.rawMemoryLimit = solutionMemoryLimit;
 			config.extraTimeRatio = options.extraTimeRatio;
 			config.requireReturnZero = true;
-			config.standardInputCheck = true;
-			config.standardOutputCheck = true;
+			config.standardInputCheck = interactionOutput ? interactionStdin : true;
+			config.standardOutputCheck = interactionOutput ? interactionStdout : true;
+			config.inputFileName = interactionOutput ? interactionInputName : QString();
+			config.outputFileName = interactionOutput ? interactionOutputName : QString();
 
 			auto solution = ProcessRunner::create(config, cancellationRequested)->run();
 
@@ -1626,11 +1720,19 @@ bool DataGenerator::run(const Options &options, Result *result) {
 			}
 		}
 
+		if (interactionOutput && ! QFileInfo::exists(producedOutput)) {
+			if (sampleInteraction)
+				return fail(tr("The sample interactor did not produce an output on %1.").arg(inputName));
+
+			return fail(tr("The interaction grader did not write %1 on %2.")
+			                .arg(interactionOutputName, inputName));
+		}
+
 		if (QFileInfo::exists(outputPath) && ! QFile::remove(outputPath))
 			return fail(tr("Cannot overwrite %1.").arg(QDir::toNativeSeparators(outputPath)));
 
-		if (! QFile::rename(solutionOutputPath, outputPath) &&
-		    ! QFile::copy(solutionOutputPath, outputPath))
+		if (! QFile::rename(producedOutput, outputPath) &&
+		    ! QFile::copy(producedOutput, outputPath))
 			return fail(tr("Cannot write %1.").arg(QDir::toNativeSeparators(outputPath)));
 
 		if (! rewriteWithUnixLineEndings(outputPath))

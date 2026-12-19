@@ -5214,6 +5214,21 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location filename="../src/core/datagenerator.cpp"/>
+        <source>The interaction grader did not write %1 on %2.</source>
+        <translation>The interaction grader did not write %1 on %2.</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>Configure the sample interactor and sample grader for this task before generating samples.</source>
+        <translation>Configure the sample interactor and sample grader for this task before generating samples.</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>The sample interactor did not produce an output on %1.</source>
+        <translation>The sample interactor did not produce an output on %1.</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
         <source>Created empty %1.</source>
         <translation>Created empty %1.</translation>
     </message>
@@ -5534,6 +5549,21 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>
+        <source>View</source>
+        <translation>View</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Open the data directory of this task.</source>
+        <translation>Open the data directory of this task.</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Open the down directory of this task.</source>
+        <translation>Open the down directory of this task.</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
         <source>There is no test point to configure.</source>
         <translation>There is no test point to configure.</translation>
     </message>
@@ -5651,11 +5681,6 @@ p, li { white-space: pre-wrap; }
         <location filename="../src/datawidget.cpp"/>
         <source>Add at least one wrong solution first; the test points are only kept when the wrong solutions behave as required.</source>
         <translation>Add at least one wrong solution first; the test points are only kept when the wrong solutions behave as required.</translation>
-    </message>
-    <message>
-        <location filename="../src/datawidget.cpp"/>
-        <source>Open generator Folder</source>
-        <translation>Open generator Folder</translation>
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>

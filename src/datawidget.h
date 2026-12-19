@@ -49,7 +49,6 @@ class DataWidget : public QWidget {
 	void generateClicked();
 	void wrongGenerateClicked();
 	void cancelGeneration();
-	void openGeneratorFolder();
 	void openGeneratorFile();
 	void openSolutionFile();
 	void editInteractionHeader();
@@ -60,6 +59,8 @@ class DataWidget : public QWidget {
 	void addToTestClicked();
 	void clearInvalidFiles();
 	void generateFinished();
+	void openDataFolder();
+	void openDownFolder();
 	void saveConfig();
 	void fileStarted(int testIndex, int stage);
 	void fileFinished(int testIndex, int stage, bool ok, const QString &detail);
@@ -130,9 +131,10 @@ class DataWidget : public QWidget {
 	QRadioButton *appendBox{};
 	QPushButton *generateButton{};
 	QPushButton *configButton{};
+	QPushButton *viewDataButton{};
+	QPushButton *viewDownButton{};
 	QPushButton *wrongGenerateButton{};
 	QPushButton *runningGenerateButton{};
-	QPushButton *openFolderButton{};
 	QPushButton *editGeneratorButton{};
 	QPushButton *editSolutionButton{};
 	QPushButton *addToTestButton{};

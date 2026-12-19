@@ -64,6 +64,13 @@ class DataGenerator : public QObject {
 		QString interactorSource;
 		QString interactorName;
 		QString graderSource;
+		QString sampleInteractorSource;
+		QString sampleInteractorName;
+		QString sampleGraderSource;
+		QString interactionInputFileName;
+		QString interactionOutputFileName;
+		bool interactionStandardInput{false};
+		bool interactionStandardOutput{false};
 		bool subtaskMode{false};
 		int caseCount{10};
 		QList<int> subtaskCases;

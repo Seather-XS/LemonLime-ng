@@ -5250,6 +5250,21 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location filename="../src/core/datagenerator.cpp"/>
+        <source>The interaction grader did not write %1 on %2.</source>
+        <translation>交互库没有在 %2 上写出 %1。</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>Configure the sample interactor and sample grader for this task before generating samples.</source>
+        <translation>生成样例前，请先在试题设置中配置样例交互库和样例接口实现。</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
+        <source>The sample interactor did not produce an output on %1.</source>
+        <translation>样例交互库没有在 %1 上产生输出。</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
         <source>Created empty %1.</source>
         <translation>已创建空文件 %1。</translation>
     </message>
@@ -5570,6 +5585,21 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>
+        <source>View</source>
+        <translation>查看</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Open the data directory of this task.</source>
+        <translation>打开本题的 data 目录。</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Open the down directory of this task.</source>
+        <translation>打开本题的 down 目录。</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
         <source>There is no test point to configure.</source>
         <translation>没有可配置的测试点。</translation>
     </message>
@@ -5687,11 +5717,6 @@ p, li { white-space: pre-wrap; }
         <location filename="../src/datawidget.cpp"/>
         <source>Add at least one wrong solution first; the test points are only kept when the wrong solutions behave as required.</source>
         <translation>请先添加至少一个错解；只有错解表现符合要求时，测试点才会被保留。</translation>
-    </message>
-    <message>
-        <location filename="../src/datawidget.cpp"/>
-        <source>Open generator Folder</source>
-        <translation>打开 generator 目录</translation>
     </message>
     <message>
         <location filename="../src/datawidget.cpp"/>
