@@ -47,7 +47,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 
 -   **添加试题**：把测试数据放进 `problem/<题>/data/`，再用「从 problem 自动配置试题」登记试题和测试点。
 -   **编写题面**：在「题面」选项卡中写 Markdown。安装 pandoc 和 xelatex 并加入 `PATH` 后，可以用内置的 ccpc 或 noi 模板导出 PDF。
--   **生成数据**：把 `gen.cpp` 和 `sol.cpp` 放进 `problem/<题>/generator/`，然后在「数据」选项卡生成测试点和样例。
+-   **生成数据**：把 `gen.cpp` 和 `sol.cpp` 放进 `problem/<题>/generator/`，然后在「数据」选项卡生成测试点和样例。 
 -   **导出文件**：在「导出」选项卡中打包选手目录、测试数据或选手代码，也可以导出洛谷格式的数据包。
 
 需要更详细的操作说明，请查看[在线用户手册](https://github.com/Seather-XS/LemonLime-ng/wiki)。也可以在软件中选择“帮助 → 指南 → 用户手册”导出并打开离线 PDF；手册源文件见[本地手册](manual/llngmanual.tex)。

@@ -438,7 +438,11 @@ int main(int argc, char **argv) {
 
 		点击“生成数据”会编译并运行生成器和标程，写出 \texttt{data/} 与 \texttt{down/}，自动配置测试点并刷新状态。生成过程中按钮会变成“终止生成”。
 
+		编译产物缓存在 \texttt{generator/.cache/} 中：LemonLime 对源文件、头文件、编译器和编译参数计算哈希，这些内容都没有变化时直接复用上次的编译结果，不再重复编译。修改任意一项都会重新编译；删除 \texttt{generator/.cache/} 可以强制重新编译。
+
 		选中若干测试点后，按钮会变成“重新生成选中项”，只重跑这些测试点。生成结束可以“清除无效文件”删除后缀匹配但已不再使用的文件，或“添加到测试”把 \texttt{sol.cpp} 复制到系统选手目录参与评测。
+
+		交互题的生成设置下方会多出一栏按钮。创建或切换到交互题时会自动补齐 \texttt{graders/<题>.h}、\texttt{graders/<题>\_grader.cpp}，以及 \texttt{down/<题>.h}、\texttt{down/grader.cpp}、\texttt{down/template\_<题>.cpp}（已存在的文件不会覆盖）。“编辑头文件”“编辑交互库”分别打开 \texttt{graders/} 下的头文件和接口实现，“编辑样例交互库”“编辑样例代码”分别打开 \texttt{down/} 下的样例交互库和样例代码，“迁移头文件”把 \texttt{graders/} 中的头文件复制到 \texttt{down/}。
 
 		\subsection{错解对拍}
 
@@ -506,7 +510,7 @@ this is a example text
 ```
 		\end{verbatim}
 
-		编号可以是任意文字，例如 \texttt{inputx} 会得到“样例 x 输入”。使用 \texttt{icpc} 模板时，全部样例排进同一张表：每个样例占一行，左格是该样例的输入，右格是对应的输出。
+		编号可以是任意文字，例如 \texttt{inputx} 会得到“样例 x 输入”。使用 \texttt{icpc} 模板时，全部样例排进同一张表：每组样例之前有一行分组行，两格分别写 \texttt{Input x} 与 \texttt{Output x}，下一行是该组的输入与输出。
 
 		\subsection{引言}
 

@@ -97,6 +97,11 @@ class Task : public QObject {
 	void prepareInteraction();
 	void prepareSpecialJudge();
 	static QString specialJudgeTemplate();
+	QString interactionHeaderPath() const;
+	QString interactionGraderPath() const;
+	QString interactionSampleHeaderPath() const;
+	QString interactionSampleGraderPath() const;
+	QString interactionSampleCodePath() const;
 
 	void refreshCompilerConfiguration(Settings *);
 	int getTotalTimeLimit() const;

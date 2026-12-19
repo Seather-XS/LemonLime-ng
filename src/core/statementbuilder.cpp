@@ -1605,6 +1605,16 @@ namespace {
 		return lines;
 	}
 
+	// 样例编号沿用作者写的样例号（如 `## 样例 2 输入`），非数字编号时退回顺次编号。
+	QString icpcSampleLabel(const QString &id, int index) {
+		static const QRegularExpression digits(QStringLiteral("^[0-9]+$"));
+
+		if (! id.isEmpty() && digits.match(id).hasMatch())
+			return id;
+
+		return QString::number(index);
+	}
+
 	QString renderIcpcSampleTable(const QList<IcpcSampleBlock> &blocks) {
 		struct SamplePair {
 			QString input;
@@ -1638,11 +1648,14 @@ namespace {
 			if (! pairs.value(id).hasInput || ! pairs.value(id).hasOutput)
 				return {};
 
-		// 所有样例合成一张表，每个样例一行：左格输入、右格输出。
+		// 所有样例合成一张表：每组样例前一行写「Input x / Output x」，下面一行是内容。
 		QString result = QStringLiteral("\\begin{icpcsampletable}\n");
 
-		for (const QString &id : order) {
+		for (int i = 0; i < order.size(); i++) {
+			const QString &id = order.at(i);
 			const SamplePair &pair = pairs.value(id);
+
+			result += QStringLiteral("\\icpcsampleheadrow{%1}\n").arg(icpcSampleLabel(id, i + 1));
 
 			for (const QString &line : sampleContentLines(pair.input))
 				result += line.isEmpty() ? QStringLiteral("\\icpcsampleempty\n")

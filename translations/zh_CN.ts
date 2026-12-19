@@ -5335,6 +5335,11 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location filename="../src/core/datagenerator.cpp"/>
+        <source>Reusing the cached %1 (sources unchanged).</source>
+        <translation>复用缓存的 %1（源文件未修改）。</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
         <source>Compiling %1 ...</source>
         <translation>正在编译 %1……</translation>
     </message>
@@ -6121,6 +6126,46 @@ p, li { white-space: pre-wrap; }
         <location filename="../src/datawidget.cpp"/>
         <source>%1 file(s) could not be deleted. Remove them from data/ or down/ manually:</source>
         <translation>有 %1 个文件无法删除，请手动从 data/ 或 down/ 中删除：</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Edit Header</source>
+        <translation>编辑头文件</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Edit Interactor</source>
+        <translation>编辑交互库</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Edit Sample Grader</source>
+        <translation>编辑样例交互库</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Edit Sample Code</source>
+        <translation>编辑样例代码</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Migrate Header</source>
+        <translation>迁移头文件</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Interaction Files</source>
+        <translation>交互题文件</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>%1 does not exist.</source>
+        <translation>%1 不存在。</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Copied %1 to %2</source>
+        <translation>已将 %1 复制到 %2</translation>
     </message>
 </context>
 <context>

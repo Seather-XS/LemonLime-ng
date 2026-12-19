@@ -264,7 +264,6 @@ void Task::prepareInteraction() {
 	    QStringLiteral("#include <bits/stdc++.h>\n"
 	                   "#include \"%1\"\n\n"
 	                   "namespace %2 {\n"
-	                   "    constexpr i64 mod = (1ll << 61) - 1;\n"
 	                   "    const std::string secret_out = %3;\n"
 	                   "    const std::string secret_wa = %4;\n"
 	                   "    std::ifstream fin(\"%5.in\");\n"
@@ -302,6 +301,99 @@ void Task::prepareInteraction() {
 
 	if (grader.isEmpty())
 		grader = gradersRel + graderName;
+
+	const QString downAbs = Settings::dataPath() + base + sep + QStringLiteral("down");
+	QDir().mkpath(downAbs);
+
+	const QString sampleHeaderPath = downAbs + sep + base + QStringLiteral(".h");
+
+	if (! QFile::exists(sampleHeaderPath)) {
+		QFile headerFile(headerPath);
+
+		if (headerFile.open(QIODevice::ReadOnly))
+			writeTextFile(sampleHeaderPath, QString::fromUtf8(headerFile.readAll()));
+		else
+			writeTextFile(sampleHeaderPath, header);
+	}
+
+	const QString sampleGraderPath = downAbs + sep + QStringLiteral("grader.cpp");
+	const QString sampleGraderText =
+	    QStringLiteral("// grader.cpp -- sample grader for local testing (not used for judging).\n"
+	                   "#include <bits/stdc++.h>\n"
+	                   "#include \"%1\"\n\n"
+	                   "int main() {\n"
+	                   "    // TODO: call init() and the functions declared in %1.\n"
+	                   "    return 0;\n"
+	                   "}\n")
+	        .arg(headerName);
+
+	if (! QFile::exists(sampleGraderPath))
+		writeTextFile(sampleGraderPath, sampleGraderText);
+
+	const QString sampleCodePath = downAbs + sep + QStringLiteral("template_%1.cpp").arg(base);
+	const QString sampleCodeText =
+	    QStringLiteral("#include \"%1\"\n\n"
+	                   "// TODO: implement the functions declared in %1.\n"
+	                   "void init(int c, int t) {\n"
+	                   "}\n\n"
+	                   "long long %2(long long x, long long y) {\n"
+	                   "    return 0;\n"
+	                   "}\n")
+	        .arg(headerName, functionName);
+
+	if (! QFile::exists(sampleCodePath))
+		writeTextFile(sampleCodePath, sampleCodeText);
+}
+
+QString Task::interactionHeaderPath() const {
+	const QString base = getDirectoryName();
+
+	if (base.isEmpty())
+		return {};
+
+	const QString name = interactor.isEmpty() ? base + QStringLiteral(".h") : QFileInfo(interactor).fileName();
+	return Settings::dataPath() + Settings::graderFilePath(base, name);
+}
+
+QString Task::interactionGraderPath() const {
+	const QString base = getDirectoryName();
+
+	if (base.isEmpty())
+		return {};
+
+	const QString name =
+	    grader.isEmpty() ? base + QStringLiteral("_grader.cpp") : QFileInfo(grader).fileName();
+	return Settings::dataPath() + Settings::graderFilePath(base, name);
+}
+
+QString Task::interactionSampleHeaderPath() const {
+	const QString base = getDirectoryName();
+
+	if (base.isEmpty())
+		return {};
+
+	return Settings::dataPath() + base + QDir::separator() + QStringLiteral("down") + QDir::separator() + base +
+	       QStringLiteral(".h");
+}
+
+QString Task::interactionSampleGraderPath() const {
+	const QString base = getDirectoryName();
+
+	if (base.isEmpty())
+		return {};
+
+	return Settings::dataPath() + base + QDir::separator() + QStringLiteral("down") + QDir::separator() +
+	       QStringLiteral("grader.cpp");
+}
+
+QString Task::interactionSampleCodePath() const {
+	const QString base = getDirectoryName();
+
+	if (base.isEmpty())
+		return {};
+
+	return Settings::dataPath() + base + QDir::separator() + QStringLiteral("down") + QDir::separator() +
+	       QStringLiteral("template_%1.cpp").arg(base);
 }
 
 QString Task::specialJudgeTemplate() {

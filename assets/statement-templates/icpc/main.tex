@@ -231,11 +231,19 @@
 \renewcommand{\subsection}[1]{\icpcsectiontitle{#1}}
 \renewcommand{\subsubsection}[1]{\icpcsectiontitle{#1}}
 
-% -- 样例：一张表，每个样例一行（左输入、右输出） ------------------------------
+% -- 样例：一张表；每组样例前一行写「Input x / Output x」，下一行是内容 --------
 \newcommand{\icpccodeline}[1]{{\ttfamily\fontsize{10pt}{12pt}\selectfont #1\par}}
 \newcommand{\icpcsampleempty}{\rule{0pt}{12pt}\par}
 \newlength{\icpcsamplecolwidth}
 \newcommand{\icpcsampleskip}{0.4em}
+\newcommand{\icpcsampleheadfont}{\normalfont\ttfamily\fontsize{10pt}{12pt}\selectfont}
+
+% 每组样例前的分组行；x 是样例编号。
+\newcommand{\icpcsampleheadrow}[1]{%
+  {\icpcsampleheadfont\centering Input #1\par} &
+  {\icpcsampleheadfont\centering Output #1\par}\tabularnewline
+  \hline
+}
 
 \newenvironment{icpcsampletable}{%
   \par\addvspace{\icpcsampleskip}%

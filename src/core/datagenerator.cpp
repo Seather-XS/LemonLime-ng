@@ -10,6 +10,7 @@
 #include "core/processrunner.h"
 #include "core/task.h"
 #include "core/testcase.h"
+#include <QCryptographicHash>
 #include <QDir>
 #include <QDirIterator>
 #include <QElapsedTimer>
@@ -90,6 +91,118 @@ namespace {
 
 	QStringList splitArguments(const QString &text) {
 		return text.split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts);
+	}
+
+	// Compiled generator programs are cached in the task's generator folder, so an unchanged
+	// program is not rebuilt on every generation. Bump the version when the fingerprint or the
+	// layout of the cache changes.
+	constexpr int compileCacheFormatVersion = 1;
+
+	QString compileCacheDirectory(const QString &taskDirectory) {
+		return DataGenerator::generatorDirectory(taskDirectory) + QStringLiteral("/.cache");
+	}
+
+	QString compileCacheFile(const QString &cacheDirectory, const QString &baseName, const QString &suffix) {
+		return cacheDirectory + QChar('/') + baseName + suffix;
+	}
+
+	void appendFileFingerprint(QByteArray *manifest, const QString &directory, const QString &fileName) {
+		QByteArray digest;
+		QFile file(directory + QChar('/') + fileName);
+
+		if (file.open(QIODevice::ReadOnly)) {
+			QCryptographicHash hash(QCryptographicHash::Sha256);
+			hash.addData(&file);
+			digest = hash.result().toHex();
+		}
+
+		manifest->append(fileName.toUtf8());
+		manifest->append(':');
+		manifest->append(digest);
+		manifest->append('\n');
+	}
+
+	// Fingerprint of everything that decides the compiled program: the toolchain, the compiler
+	// arguments and the sources and headers the arguments are built from.
+	QString compileFingerprint(const DataGenerator::Options &options, const QString &sourceFile,
+	                           const QStringList &extras) {
+		const QFileInfo source(sourceFile);
+		const QString directory = source.absolutePath();
+		const QFileInfo compiler(options.compilerLocation);
+
+		QByteArray manifest = QByteArrayLiteral("lemon-generator-build/") +
+		                      QByteArray::number(compileCacheFormatVersion) + '\n';
+		manifest += QDir::fromNativeSeparators(compiler.absoluteFilePath()).toUtf8();
+		manifest += ' ';
+		manifest += QByteArray::number(compiler.size());
+		manifest += ' ';
+		manifest += QByteArray::number(compiler.lastModified().toMSecsSinceEpoch());
+		manifest += '\n';
+
+		for (const QString &argument : splitArguments(options.compilerArguments))
+			manifest += argument.toUtf8() + '\n';
+
+		QStringList inputs = extras;
+		inputs.prepend(source.fileName());
+
+		const QFileInfoList headers =
+		    QDir(directory).entryInfoList({QStringLiteral("*.h"), QStringLiteral("*.hpp"), QStringLiteral("*.hh"),
+		                                   QStringLiteral("*.hxx"), QStringLiteral("*.inl")},
+		                                  QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot, QDir::Name);
+
+		for (const QFileInfo &header : headers)
+			if (! inputs.contains(header.fileName(), Qt::CaseInsensitive))
+				inputs.append(header.fileName());
+
+		inputs.sort();
+
+		for (const QString &fileName : std::as_const(inputs))
+			appendFileFingerprint(&manifest, directory, fileName);
+
+		return QString::fromLatin1(QCryptographicHash::hash(manifest, QCryptographicHash::Sha256).toHex());
+	}
+
+	bool reuseCachedBuild(const QString &cacheDirectory, const QString &baseName, const QString &fingerprint,
+	                      const QString &destination) {
+		const QString cached = compileCacheFile(cacheDirectory, baseName, executableSuffix());
+		QFile stamp(compileCacheFile(cacheDirectory, baseName, QStringLiteral(".fingerprint")));
+
+		if (! QFileInfo(cached).isFile() || ! stamp.open(QIODevice::ReadOnly | QIODevice::Text))
+			return false;
+
+		if (QString::fromUtf8(stamp.readAll()).trimmed() != fingerprint)
+			return false;
+
+		QFile::remove(destination);
+
+		if (! QFile::copy(cached, destination))
+			return false;
+
+		QFile::setPermissions(destination, QFile::permissions(destination) | QFileDevice::ExeOwner |
+		                                     QFileDevice::ExeGroup | QFileDevice::ExeOther);
+		return true;
+	}
+
+	void storeCachedBuild(const QString &cacheDirectory, const QString &baseName, const QString &executable,
+	                      const QString &fingerprint) {
+		if (! QDir().mkpath(cacheDirectory))
+			return;
+
+		const QString cached = compileCacheFile(cacheDirectory, baseName, executableSuffix());
+		const QString stampPath = compileCacheFile(cacheDirectory, baseName, QStringLiteral(".fingerprint"));
+
+		// Drop the stamp first, so an interrupted update never pairs it with another binary.
+		QFile::remove(stampPath);
+		QFile::remove(cached);
+
+		if (! QFile::copy(executable, cached))
+			return;
+
+		const QByteArray data = fingerprint.toUtf8() + '\n';
+		QSaveFile stamp(stampPath);
+
+		if (! stamp.open(QIODevice::WriteOnly) || stamp.write(data) != data.size() || ! stamp.commit())
+			QFile::remove(cached);
 	}
 
 	QProcessEnvironment mergedEnvironment(const QProcessEnvironment &compilerEnvironment) {
@@ -1710,15 +1823,23 @@ bool DataGenerator::compile(const Options &options, const QString &sourceFile, c
 	const QString directory = sourceInfo.absolutePath();
 	const QString built = directory + QChar('/') + baseName + executableSuffix();
 	const QString executable = sandbox + QChar('/') + baseName + executableSuffix();
+	const QString cacheDirectory = compileCacheDirectory(options.taskDirectory);
+
+	QStringList excluded = otherBaseNames;
+	excluded.append(sourceInfo.completeBaseName());
+	const QStringList extras = extraSources(directory, baseName, excluded);
+	const QString fingerprint = compileFingerprint(options, sourceFile, extras);
+
+	// Reuse a previous build of the same sources compiled with the same toolchain and arguments.
+	if (reuseCachedBuild(cacheDirectory, baseName, fingerprint, executable)) {
+		log(tr("Reusing the cached %1 (sources unchanged).").arg(sourceInfo.fileName()));
+		return true;
+	}
 
 	if (options.compilerLocation.isEmpty()) {
 		*error = tr("No C++ compiler is configured. Add one in Settings → Compilers first.");
 		return false;
 	}
-
-	QStringList excluded = otherBaseNames;
-	excluded.append(sourceInfo.completeBaseName());
-	const QStringList extras = extraSources(directory, baseName, excluded);
 
 	QStringList arguments;
 	bool extrasAdded = false;
@@ -1784,5 +1905,6 @@ bool DataGenerator::compile(const Options &options, const QString &sourceFile, c
 		QFile::remove(built);
 	}
 
+	storeCachedBuild(cacheDirectory, baseName, executable, fingerprint);
 	return true;
 }

@@ -17,6 +17,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFormLayout>
+#include <QFrame>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QHash>
@@ -609,6 +610,28 @@ void DataWidget::buildUi() {
 	actionLayout->addWidget(statusLabel);
 	form->addRow(QString(), actionRow);
 
+	interactionPanel = new QFrame(settingsBox);
+	interactionPanel->setFrameShape(QFrame::StyledPanel);
+	auto *interactionLayout = new QHBoxLayout(interactionPanel);
+	interactionLayout->setContentsMargins(6, 4, 6, 4);
+	interactionLayout->setSpacing(6);
+
+	editHeaderButton = new QPushButton(tr("Edit Header"), interactionPanel);
+	editInteractorButton = new QPushButton(tr("Edit Interactor"), interactionPanel);
+	editSampleGraderButton = new QPushButton(tr("Edit Sample Grader"), interactionPanel);
+	editSampleCodeButton = new QPushButton(tr("Edit Sample Code"), interactionPanel);
+	migrateHeaderButton = new QPushButton(tr("Migrate Header"), interactionPanel);
+
+	interactionLayout->addWidget(editHeaderButton);
+	interactionLayout->addWidget(editInteractorButton);
+	interactionLayout->addWidget(editSampleGraderButton);
+	interactionLayout->addWidget(editSampleCodeButton);
+	interactionLayout->addWidget(migrateHeaderButton);
+	interactionLayout->addStretch();
+
+	interactionPanel->setVisible(false);
+	form->addRow(QString(), interactionPanel);
+
 	rightLayout->addWidget(settingsBox);
 
 	wrongBox = new QGroupBox(tr("Wrong Solutions"), right);
@@ -704,6 +727,11 @@ void DataWidget::buildUi() {
 	connect(openFolderButton, &QPushButton::clicked, this, &DataWidget::openGeneratorFolder);
 	connect(editGeneratorButton, &QPushButton::clicked, this, &DataWidget::openGeneratorFile);
 	connect(editSolutionButton, &QPushButton::clicked, this, &DataWidget::openSolutionFile);
+	connect(editHeaderButton, &QPushButton::clicked, this, &DataWidget::editInteractionHeader);
+	connect(editInteractorButton, &QPushButton::clicked, this, &DataWidget::editInteractionGrader);
+	connect(editSampleGraderButton, &QPushButton::clicked, this, &DataWidget::editSampleGrader);
+	connect(editSampleCodeButton, &QPushButton::clicked, this, &DataWidget::editSampleCode);
+	connect(migrateHeaderButton, &QPushButton::clicked, this, &DataWidget::migrateInteractionHeader);
 	connect(addToTestButton, &QPushButton::clicked, this, &DataWidget::addToTestClicked);
 	connect(clearInvalidButton, &QPushButton::clicked, this, &DataWidget::clearInvalidFiles);
 	connect(newWrongButton, &QPushButton::clicked, this, &DataWidget::newWrongSolution);
@@ -747,6 +775,11 @@ void DataWidget::retranslate() {
 	clearInvalidButton->setToolTip(
 	    tr("Delete the files in data/ and down/ that have the configured suffixes but are used by neither the "
 	       "test cases nor the current plan."));
+	editHeaderButton->setText(tr("Edit Header"));
+	editInteractorButton->setText(tr("Edit Interactor"));
+	editSampleGraderButton->setText(tr("Edit Sample Grader"));
+	editSampleCodeButton->setText(tr("Edit Sample Code"));
+	migrateHeaderButton->setText(tr("Migrate Header"));
 	noInputBox->setText(tr("No input file needed"));
 	noInputBox->setToolTip(tr("Create an empty input file without running gen.cpp."));
 	noOutputBox->setText(tr("No output file needed"));
@@ -829,6 +862,7 @@ void DataWidget::refresh() {
 	editSolutionButton->setEnabled(hasTask);
 	addToTestButton->setEnabled(hasTask);
 	clearInvalidButton->setEnabled(hasTask);
+	updateInteractionButtons(currentTask(), generateThread == nullptr);
 	taskSelectionChanged();
 }
 
@@ -889,6 +923,7 @@ void DataWidget::updateParameterState() {
 	clearInvalidButton->setEnabled(task != nullptr && idle);
 	configButton->setEnabled(task != nullptr && idle);
 	setWrongControlsEnabled(task != nullptr && idle);
+	updateInteractionButtons(task, idle);
 
 	// Changing the number of test points invalidates every test point setting.
 	if (! loadingConfig && ! testPoints.isEmpty()) {
@@ -1674,6 +1709,7 @@ void DataWidget::regenerateTests(const QList<int> &indices, bool useWrongs) {
 	addToTestButton->setEnabled(false);
 	clearInvalidButton->setEnabled(false);
 	setWrongControlsEnabled(false);
+	updateInteractionButtons(task, false);
 
 	QString message;
 
@@ -2030,6 +2066,7 @@ void DataWidget::startGeneration(bool useWrongs) {
 	addToTestButton->setEnabled(false);
 	clearInvalidButton->setEnabled(false);
 	setWrongControlsEnabled(false);
+	updateInteractionButtons(task, false);
 	setStatus(tr("Generating ..."));
 	emit statusChanged(tr("Generating ..."));
 
@@ -2055,6 +2092,7 @@ void DataWidget::generateFinished() {
 	addToTestButton->setEnabled(currentTask() != nullptr);
 	clearInvalidButton->setEnabled(currentTask() != nullptr);
 	setWrongControlsEnabled(currentTask() != nullptr);
+	updateInteractionButtons(currentTask(), true);
 	currentDetailRow = -1;
 
 	if (! generateOk) {
@@ -2159,6 +2197,130 @@ void DataWidget::cancelGeneration() {
 void DataWidget::openGeneratorFile() { openSourceFile(QStringLiteral("gen")); }
 
 void DataWidget::openSolutionFile() { openSourceFile(QStringLiteral("sol")); }
+
+void DataWidget::updateInteractionButtons(Task *task, bool idle) {
+	if (! interactionPanel)
+		return;
+
+	const bool interactive = task && task->getTaskType() == Task::Interaction;
+	interactionPanel->setVisible(interactive);
+
+	for (QPushButton *button : {editHeaderButton, editInteractorButton, editSampleGraderButton,
+	                            editSampleCodeButton, migrateHeaderButton})
+		if (button)
+			button->setEnabled(interactive && idle);
+}
+
+void DataWidget::openInteractionFile(const QString &path) {
+	if (path.isEmpty())
+		return;
+
+	const QFileInfo info(path);
+
+	if (! info.isFile()) {
+		QMessageBox::warning(this, tr("Interaction Files"),
+		                     tr("%1 does not exist.").arg(QDir::toNativeSeparators(path)));
+		return;
+	}
+
+	if (! QDesktopServices::openUrl(QUrl::fromLocalFile(info.absoluteFilePath())))
+		QMessageBox::warning(this, tr("Interaction Files"),
+		                     tr("Cannot open %1").arg(QDir::toNativeSeparators(path)));
+}
+
+void DataWidget::editInteractionHeader() {
+	Task *task = currentTask();
+
+	if (! task)
+		return;
+
+	task->prepareInteraction();
+	openInteractionFile(task->interactionHeaderPath());
+}
+
+void DataWidget::editInteractionGrader() {
+	Task *task = currentTask();
+
+	if (! task)
+		return;
+
+	task->prepareInteraction();
+	openInteractionFile(task->interactionGraderPath());
+}
+
+void DataWidget::editSampleGrader() {
+	Task *task = currentTask();
+
+	if (! task)
+		return;
+
+	task->prepareInteraction();
+	openInteractionFile(task->interactionSampleGraderPath());
+}
+
+void DataWidget::editSampleCode() {
+	Task *task = currentTask();
+
+	if (! task)
+		return;
+
+	task->prepareInteraction();
+	openInteractionFile(task->interactionSampleCodePath());
+}
+
+void DataWidget::migrateInteractionHeader() {
+	Task *task = currentTask();
+
+	if (! task)
+		return;
+
+	task->prepareInteraction();
+	const QString source = task->interactionHeaderPath();
+	const QString target = task->interactionSampleHeaderPath();
+	QFile sourceFile(source);
+
+	if (! sourceFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+		QMessageBox::warning(this, tr("Migrate Header"),
+		                     tr("Cannot read %1").arg(QDir::toNativeSeparators(source)));
+		return;
+	}
+
+	const QByteArray data = sourceFile.readAll();
+	sourceFile.close();
+
+	if (QFileInfo::exists(target)) {
+		QFile existing(target);
+
+		if (existing.open(QIODevice::ReadOnly) && existing.readAll() == data)
+			return;
+
+		if (QMessageBox::question(this, tr("Migrate Header"),
+		                          tr("%1 already exists. Replace it?").arg(QDir::toNativeSeparators(target)),
+		                          QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+			return;
+	}
+
+	if (! QDir().mkpath(QFileInfo(target).absolutePath())) {
+		QMessageBox::warning(this, tr("Migrate Header"),
+		                     tr("Cannot create %1").arg(QDir::toNativeSeparators(QFileInfo(target).absolutePath())));
+		return;
+	}
+
+	QFile targetFile(target);
+
+	if (! targetFile.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text) ||
+	    targetFile.write(data) != data.size()) {
+		QMessageBox::warning(this, tr("Migrate Header"),
+		                     tr("Cannot write %1").arg(QDir::toNativeSeparators(target)));
+		return;
+	}
+
+	targetFile.close();
+	const QString message = tr("Copied %1 to %2")
+	                            .arg(QDir::toNativeSeparators(source), QDir::toNativeSeparators(target));
+	setStatus(message);
+	emit statusChanged(message);
+}
 
 void DataWidget::addToTestClicked() {
 	Task *task = currentTask();

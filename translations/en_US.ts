@@ -5299,6 +5299,11 @@ p, li { white-space: pre-wrap; }
     </message>
     <message>
         <location filename="../src/core/datagenerator.cpp"/>
+        <source>Reusing the cached %1 (sources unchanged).</source>
+        <translation>Reusing the cached %1 (sources unchanged).</translation>
+    </message>
+    <message>
+        <location filename="../src/core/datagenerator.cpp"/>
         <source>Compiling %1 ...</source>
         <translation>Compiling %1 ...</translation>
     </message>
@@ -6085,6 +6090,46 @@ p, li { white-space: pre-wrap; }
         <location filename="../src/datawidget.cpp"/>
         <source>%1 file(s) could not be deleted. Remove them from data/ or down/ manually:</source>
         <translation>%1 file(s) could not be deleted. Remove them from data/ or down/ manually:</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Edit Header</source>
+        <translation>Edit Header</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Edit Interactor</source>
+        <translation>Edit Interactor</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Edit Sample Grader</source>
+        <translation>Edit Sample Grader</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Edit Sample Code</source>
+        <translation>Edit Sample Code</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Migrate Header</source>
+        <translation>Migrate Header</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Interaction Files</source>
+        <translation>Interaction Files</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>%1 does not exist.</source>
+        <translation>%1 does not exist.</translation>
+    </message>
+    <message>
+        <location filename="../src/datawidget.cpp"/>
+        <source>Copied %1 to %2</source>
+        <translation>Copied %1 to %2</translation>
     </message>
 </context>
 <context>
